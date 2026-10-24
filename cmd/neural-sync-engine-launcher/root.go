@@ -22,6 +22,10 @@ var rootCmd = &cobra.Command{
 	Use:   "neural-sync",
 	Short: "NeuralSyncTester CLI",
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		if cmd.Annotations["skipDB"] == "true" {
+			return nil
+		}
+
 		config_manager.InitEnv()
 
 		// 2. Load YAML configs
@@ -96,6 +100,10 @@ var rootCmd = &cobra.Command{
 		return nil
 	},
 	PersistentPostRunE: func(cmd *cobra.Command, args []string) error {
+		if cmd.Annotations["skipDB"] == "true" {
+			return nil
+		}
+
 		// Close DB after command is done
 		attDataManager.Close(context.Background())
 		syncDataManager.Close(context.Background())
