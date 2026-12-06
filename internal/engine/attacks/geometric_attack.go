@@ -41,9 +41,6 @@ func CheckGeomAttack(settings *AttackSettings, sessionState *AttackInstance) int
 				state = -1
 				break
 			}
-			if attacker.attackerScore >= ATTACKER_SCORE_THRESHOLD {
-				state = -2
-			}
 		}
 	}
 
@@ -61,29 +58,26 @@ func learnGeomAttack(settings *AttackSettings, attacker *AttackerState, output_A
 
 }
 
-// flipLowestLocalField Flips the output of the neuron with the lowest confidence (low local field, inner prod)
-// The flip is done in the outputBuffer on each of the attackers
+// flipLowestLocalField Flips the output of the last-layer neuron with the lowest confidence
+// (smallest |raw local field|). The flip is done in the attacker's OutputBuffer.
+//
+// Ties go to the lowest neuron index, as in cuda-mtpm (swarm_pass.cu, reference.py argmin).
+// Making the tie-break selectable (e.g. uniformly random among ties) is tracked in docs/REQUIREMENTS.md.
 func flipLowestLocalField(settings engine.MTPMSettings, sessionState *AttackerState) {
 	lastLayerIndex := settings.H - 1
 	lastLayer := sessionState.Weights[lastLayerIndex]
 
-	minFieldIndexes := []int{}
+	flipIndex := 0
 	minAbsField := math.MaxFloat64
 	for neuronIndex := 0; neuronIndex < settings.K[lastLayerIndex]; neuronIndex++ {
 		absRawLocalField := math.Abs(
 			tpm_core.NeuronLocalFieldRaw(settings.N[lastLayerIndex], lastLayer[neuronIndex],
 				sessionState.MTPMState.InputBuffer[lastLayerIndex][neuronIndex]))
-		if absRawLocalField < minAbsField {
-			minFieldIndexes = []int{neuronIndex}
+		if absRawLocalField < minAbsField { // strict: the first minimum wins
+			flipIndex = neuronIndex
 			minAbsField = absRawLocalField
-			continue
-		}
-		if absRawLocalField == minAbsField {
-			minFieldIndexes = append(minFieldIndexes, neuronIndex)
 		}
 	}
-
-	flipIndex := minFieldIndexes[tpm_core.CryptoRandIntn(len(minFieldIndexes))]
 
 	sessionState.OutputBuffer[lastLayerIndex][flipIndex] *= -1
 }

@@ -43,9 +43,6 @@ func CheckSimpleAttack(settings *AttackSettings, sessionState *AttackInstance) i
 				state = -1
 				break
 			}
-			if attacker.attackerScore >= ATTACKER_SCORE_THRESHOLD {
-				state = -2
-			}
 		}
 	}
 

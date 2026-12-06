@@ -71,12 +71,12 @@ func InsertAttackSessions(ctx context.Context, db *sql.DB, sessions []AttackSess
 			network_size, first_k, first_n, last_k, last_n, total_k, total_n,
 			start_time, end_time, stimulate_iterations, learn_iterations,
 			k, n, l, m, h, learn_rule, scenario,
-			attack_type, attacker_count, attacker_overlaps, best_attacker_overlap, best_attacker_score, session_status
+			attack_type, attacker_count, attacker_overlaps, best_attacker_overlap, best_attacker_score, session_status, successful_attackers
 		) VALUES (
 			$1,$2,$3,$4,$5, $6, $7,
 			$8,$9,$10,$11,
 			$12,$13,$14,$15,$16,$17,$18,
-			$19,$20,$21,$22, $23, $24
+			$19,$20,$21,$22, $23, $24, $25
 		)
 	`)
 	if err != nil {
@@ -92,7 +92,7 @@ func InsertAttackSessions(ctx context.Context, db *sql.DB, sessions []AttackSess
 			s.NetworkSize, s.FirstK, s.FirstN, s.LastK, s.LastN, s.TotalK, s.TotalN,
 			s.StartTime, s.EndTime, s.StimulateIterations, s.LearnIterations,
 			kBytes, nBytes, s.L, s.M, s.H, s.LearnRule, s.Scenario,
-			s.AttackType, s.AttackerCountLimit, s.AttackerOverlaps, s.BestAttackerOverlap, s.BestAttackerScore, s.SessionStatus,
+			s.AttackType, s.AttackerCountLimit, s.AttackerOverlaps, s.BestAttackerOverlap, s.BestAttackerScore, s.SessionStatus, s.SuccessfulAttackers,
 		)
 		if err != nil {
 			return err

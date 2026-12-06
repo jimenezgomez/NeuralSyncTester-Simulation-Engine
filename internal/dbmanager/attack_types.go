@@ -32,6 +32,7 @@ type AttackSessionLog struct {
 	AttackerOverlaps    interface{}
 	BestAttackerOverlap float64
 	BestAttackerScore   float64
+	SuccessfulAttackers int
 	FinalState          interface{}
 	SessionStatus       string
 }
@@ -78,6 +79,7 @@ func NewAttackSessionLog(result attacks.AttackResult) (AttackSessionLog, error) 
 		AttackerOverlaps:    scoresBytes,
 		BestAttackerOverlap: result.BestAttackerOverlap,
 		BestAttackerScore:   result.BestAttackerScore,
+		SuccessfulAttackers: result.SuccessfulAttackers,
 		SessionStatus:       result.SessionStatus,
 	}, nil
 }

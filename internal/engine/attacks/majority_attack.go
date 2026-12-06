@@ -7,6 +7,8 @@ import (
 //Original publication:
 //L. N. Shacham, E. Klein, R. Mislovaty, I. Kanter, and W. Kinzel. Cooperating attackers in neural cryptography.
 // Phys. Rev. E, 69(6):066137, 2004.
+//
+// Parity reference: cuda-mtpm, mtpm/reference.py (_swarm) and mtpm/csrc/swarm_pass.cu.
 
 func NewMajorityAttack(attackSettings AttackSettings, simulationInstance *engine.SimulationInstance) AttackInstance {
 	attackerCount := attackSettings.AttackerLimit
@@ -32,27 +34,40 @@ func NewMajorityAttack(attackSettings AttackSettings, simulationInstance *engine
 // Note: The original attack proposal says "after a waiting time of about 1/3 of the entire synhronization time"
 var START_PHASE_THRESHOLD = 100
 
+// MAX_MAJORITY_K is the widest last layer the vote supports (patterns are encoded in a uint64).
+// cuda-mtpm limits it further to 12 (shared-memory histogram).
+const MAX_MAJORITY_K = 64
+
+// isMajorityStep reports whether 0-based step `step` is a voting step: odd steps (even when counted
+// from 1) once the waiting time has passed. Same condition as cuda-mtpm: (step & 1) && step >= wait.
+func isMajorityStep(step int) bool {
+	return step&1 == 1 && step >= START_PHASE_THRESHOLD
+}
+
 func ExecMajorityAttack(settings *AttackSettings, sessionState *AttackInstance, output_A, output_B int, input_stimulus [][]int) {
-	operationIndex := sessionState.StimulateIterations & 1
+	// StimulateIterations was already incremented for this step, so the 0-based step is one less.
+	step := sessionState.StimulateIterations - 1
 
 	//"In every odd time step we perform the regular skipping attack,
 	//and in every even time step we perform a majority-flipping procedure (...)"
 	//L. N. Shacham, E. Klein, R. Mislovaty, I. Kanter, and W. Kinzel. Cooperating attackers in neural cryptography.
 	// Phys. Rev. E, 69(6):066137, 2004.
-	if sessionState.StimulateIterations < START_PHASE_THRESHOLD || operationIndex == 1 {
+	if !isMajorityStep(step) {
 		for _, attacker := range sessionState.attackerStates {
 			attacker.Stimulate(settings.MTPMSettings, input_stimulus)
 			learnGeomAttack(settings, attacker, output_A, output_B)
 		}
-	} else {
-		referenceCombination := getMostCommonCombination(*settings, sessionState.attackerStates, input_stimulus, output_A)
-		for _, attacker := range sessionState.attackerStates {
-			// attacker.Stimulate(settings.MTPMSettings, input_stimulus)
-			attacker.LearnWithFullReference(settings.MTPMSettings, output_A, output_B, referenceCombination)
-			// attacker.LearnWithOutputs(settings.MTPMSettings, output_A, output_B) //"... then the attacker updates C by the usual learning rule.
-		}
+		return
 	}
 
+	// Every attacker stimulates and applies the geometric correction, then all of them adopt the
+	// most common last-layer representation. Hidden layers keep (and learn with) their own sigmas.
+	elected := getMostCommonCombination(*settings, sessionState.attackerStates, input_stimulus, output_A)
+	lastLayerIndex := settings.H - 1
+	for _, attacker := range sessionState.attackerStates {
+		copy(attacker.OutputBuffer[lastLayerIndex], elected)
+		attacker.LearnWithOutputs(settings.MTPMSettings, output_A, output_B)
+	}
 }
 
 func CheckMajorityAttack(settings *AttackSettings, sessionState *AttackInstance) int {
@@ -72,56 +87,59 @@ func CheckMajorityAttack(settings *AttackSettings, sessionState *AttackInstance)
 	return state
 }
 
-type outputCombinationCount struct {
-	Combination *[][]int
-	Count       int
-}
-
-func getMostCommonCombination(tpmSettings AttackSettings, tpmStates []*AttackerState, input_stimulus [][]int, output_A int) *[][]int {
-	counts := make(map[uint64]*outputCombinationCount)
+// getMostCommonCombination stimulates every attacker, applies the geometric correction (so every
+// vote has product output_A) and returns the most common last-layer sigma pattern as a new slice.
+// Ties go to the larger encoded pattern, as in cuda-mtpm.
+func getMostCommonCombination(tpmSettings AttackSettings, tpmStates []*AttackerState, input_stimulus [][]int, output_A int) []int {
 	lastLayerIndex := tpmSettings.H - 1
-	var maxKey uint64
-	maxCount := 0
+	kLast := tpmSettings.K[lastLayerIndex]
+	if kLast > MAX_MAJORITY_K {
+		panic("majority attack supports a last layer of at most 64 neurons")
+	}
+
+	counts := make(map[uint64]int)
 	for _, tpm := range tpmStates {
 		tpm.Stimulate(tpmSettings.MTPMSettings, input_stimulus)
 		if tpm.NetworkOutput != output_A {
 			flipLowestLocalField(tpmSettings.MTPMSettings, tpm) //This way all attackers have the same output as Alice
 		}
+		counts[encodeOutputsAsBits(tpm.OutputBuffer[lastLayerIndex])]++
+	}
 
-		key := encodeOutputsAsBits(tpm.OutputBuffer[lastLayerIndex])
-		if entry, ok := counts[key]; ok {
-			entry.Count++
-
-			if counts[key].Count > maxCount {
-				maxCount = counts[key].Count
-				maxKey = key
-			}
-
-		} else {
-			counts[key] = &outputCombinationCount{
-				Combination: &tpm.OutputBuffer, // original list reference
-				Count:       1,
-			}
-			if maxCount == 0 {
-				maxCount = 1
-				maxKey = key
-			}
+	var winner uint64
+	maxCount := 0
+	for pattern, count := range counts {
+		if count > maxCount || (count == maxCount && pattern > winner) {
+			winner, maxCount = pattern, count
 		}
 	}
-
-	if counts[maxKey] == nil {
-		panic("maxKey was not set correctly")
+	if maxCount == 0 {
+		panic("majority vote with no attackers")
 	}
-	return counts[maxKey].Combination
+	return decodeBitsAsOutputs(winner, kLast)
 }
 
+// encodeOutputsAsBits encodes a sigma pattern as an integer, bit j = (sigma_j > 0), LSB first.
+// This is cuda-mtpm's encoding, which its tie-break ("larger pattern wins") depends on.
 func encodeOutputsAsBits(list []int) uint64 {
 	var bits uint64
-	for _, v := range list {
-		bits <<= 1
-		if v == 1 {
-			bits |= 1
+	for j, v := range list {
+		if v > 0 {
+			bits |= 1 << uint(j)
 		}
 	}
 	return bits
+}
+
+// decodeBitsAsOutputs is the inverse of encodeOutputsAsBits for a pattern of k neurons.
+func decodeBitsAsOutputs(bits uint64, k int) []int {
+	out := make([]int, k)
+	for j := range out {
+		if (bits>>uint(j))&1 == 1 {
+			out[j] = 1
+		} else {
+			out[j] = -1
+		}
+	}
+	return out
 }

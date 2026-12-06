@@ -23,8 +23,13 @@ CREATE TABLE IF NOT EXISTS attack_sessions (
     attacker_overlaps JSONB,
     best_attacker_overlap DOUBLE PRECISION,
     best_attacker_score DOUBLE PRECISION,
-    session_status TEXT
+    session_status TEXT,
+    successful_attackers INTEGER
 );
+
+-- Added for parity with cuda-mtpm: attackers whose score (fraction of weights equal to A's) is >= 0.98.
+-- Per-attacker success rate = successful_attackers / attacker_count. NULL on rows written before the column existed.
+ALTER TABLE attack_sessions ADD COLUMN IF NOT EXISTS successful_attackers INTEGER;
 
 CREATE INDEX IF NOT EXISTS idx_attack_sessions_scnario_attack_h
     ON attack_sessions (scenario, attack_type, h);

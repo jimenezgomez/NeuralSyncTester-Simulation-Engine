@@ -26,7 +26,7 @@ func SimulateSimpleSync(settings engine.MTPMSettings) engine.SimulationInstance 
 		simulationInstance.StateA.Weights, simulationInstance.StateB.Weights)
 
 	for !syncReached {
-		if simulationInstance.StimulateIterations > max_iterations {
+		if simulationInstance.StimulateIterations >= max_iterations { // exactly max_iterations steps, as cuda-mtpm max_steps
 			break
 		}
 
@@ -68,7 +68,7 @@ func SimulateTrackedSync(trackedState *engine.TrackedMTPMSession, simConfig conf
 
 	skipCounter := trackConfig.SkipIterations
 	for !syncReached {
-		if simulationInstance.StimulateIterations > simConfig.IterationLimit {
+		if simulationInstance.StimulateIterations >= simConfig.IterationLimit { // exactly IterationLimit steps, as cuda-mtpm max_steps
 			break
 		}
 

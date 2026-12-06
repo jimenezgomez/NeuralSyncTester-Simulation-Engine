@@ -33,6 +33,7 @@ type AttackResult struct {
 	AttackerOverlaps    []float64
 	BestAttackerOverlap float64
 	BestAttackerScore   float64
+	SuccessfulAttackers int // attackers with score >= ATTACKER_SCORE_THRESHOLD (per-attacker success rate = this / AttackerLimit)
 	SessionStatus       string
 	StartTime           time.Time
 	EndTime             time.Time

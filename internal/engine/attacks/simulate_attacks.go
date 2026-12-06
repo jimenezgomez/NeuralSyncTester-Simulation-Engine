@@ -48,7 +48,7 @@ func RunTrackedAttack(trackedState *engine.TrackedMTPMSession, attackType string
 	checkResult := 0
 	skipCounter := trackConfig.SkipIterations
 	for !syncReached {
-		if simulationInstance.StimulateIterations > simConfig.IterationLimit {
+		if simulationInstance.StimulateIterations >= simConfig.IterationLimit { // exactly IterationLimit steps, as cuda-mtpm max_steps
 			break
 		}
 
@@ -88,17 +88,27 @@ func RunTrackedAttack(trackedState *engine.TrackedMTPMSession, attackType string
 
 	}
 
-	//Get the best attackers, they will be saved in the db
 	SetAttackerWeightOverlaps(attackSettings, *attackInstance)
+
+	// Cosine overlaps of the top attackers (by cosine) are stored for reference.
 	topAttackers := GetTopAttackersByWeight(*attackInstance)
-	topScores := make([]float64, simConfig.StoreTopAttackerLimit)
+	topScores := make([]float64, min(simConfig.StoreTopAttackerLimit, len(topAttackers)))
+	for i := range topScores {
+		topScores[i] = topAttackers[i].weightOverlap
+	}
+
+	// Success is judged on the score (fraction of weights equal to A's, cuda-mtpm's "overlap") over
+	// ALL attackers, not only the top ones by cosine.
 	bestAttackerOverlap := -1.0
 	bestAttackerScore := -1.0
-	for i := range simConfig.StoreTopAttackerLimit {
-		topScores[i] = topAttackers[i].weightOverlap
-		if topAttackers[i].attackerScore > bestAttackerScore {
-			bestAttackerScore = topAttackers[i].attackerScore
-			bestAttackerOverlap = topAttackers[i].weightOverlap
+	successfulAttackers := 0
+	for _, attacker := range attackInstance.attackerStates {
+		if attacker.attackerScore > bestAttackerScore {
+			bestAttackerScore = attacker.attackerScore
+			bestAttackerOverlap = attacker.weightOverlap
+		}
+		if attackerSucceeded(attacker.attackerScore) {
+			successfulAttackers++
 		}
 	}
 
@@ -108,15 +118,13 @@ func RunTrackedAttack(trackedState *engine.TrackedMTPMSession, attackType string
 	case 0:
 		status = "LIMIT_REACHED"
 	case 1:
-		if bestAttackerScore > ATTACKER_SCORE_THRESHOLD {
+		if attackerSucceeded(bestAttackerScore) {
 			status = "ATTACK_PARTIAL_SUCCESS"
 		} else {
 			status = "ON_SYNC"
 		}
 	case -1:
 		status = "ATTACK_SUCCESS"
-	case -2:
-		status = "ATTACK_PARTIAL_SUCCESS"
 	default:
 		status = fmt.Sprintf("UNKOWN STATUS CODE: %d", checkResult)
 		log.Fatalf("[ERROR]:  UNKOWN STATUS CODE: %d", checkResult)
@@ -131,9 +139,16 @@ func RunTrackedAttack(trackedState *engine.TrackedMTPMSession, attackType string
 		AttackerOverlaps:    topScores,
 		BestAttackerScore:   bestAttackerScore,
 		BestAttackerOverlap: bestAttackerOverlap,
+		SuccessfulAttackers: successfulAttackers,
 	}
 
 	return result
+}
+
+// attackerSucceeded applies the success threshold inclusively (score >= 0.98), with the same
+// small tolerance as cuda-mtpm (SimResult.attacker_success: overlap >= thr - 1e-6).
+func attackerSucceeded(score float64) bool {
+	return score >= ATTACKER_SCORE_THRESHOLD-1e-6
 }
 
 // Helper function - used for tests only
