@@ -55,9 +55,9 @@ type Generator interface {
 // generators holds every generator by name.
 var generators = registry.New[Generator]("RNG")
 
-// Register makes a generator available under its name and any aliases.
-func Register(g Generator, aliases ...string) {
-	generators.Register(g.Name(), g, aliases...)
+// Register makes a generator available under its name (canonical, stored in the database).
+func Register(g Generator, meta registry.Meta) {
+	generators.Register(g.Name(), g, meta)
 }
 
 // Get returns the generator registered under name (case-insensitive; '-', ' ' and '_' are equivalent).
@@ -65,6 +65,12 @@ func Get(name string) (Generator, error) {
 	g, _, err := generators.Get(name)
 	return g, err
 }
+
+// Info returns a generator's canonical name and metadata (e.g. whether cuda-mtpm implements it).
+func Info(name string) (registry.Info, error) { return generators.Info(name) }
+
+// List returns every generator's canonical name and metadata.
+func List() []registry.Info { return generators.List() }
 
 // Names lists the canonical names of the registered generators.
 func Names() []string { return generators.Names() }
@@ -76,9 +82,12 @@ const Default = "PHILOX"
 const OSEntropy = "OS_ENTROPY"
 
 func init() {
-	Register(osEntropy{}, "CRYPTO", "OS")
-	Register(philox{})
-	Register(splitMix{})
+	Register(osEntropy{}, registry.Meta{Aliases: []string{"CRYPTO", "OS"},
+		Description: "crypto/rand (operating system entropy); not reproducible"})
+	Register(philox{}, registry.Meta{Engines: registry.CudaMtpm,
+		Description: "Philox4x32-10, counter-based; cuda-mtpm's default"})
+	Register(splitMix{}, registry.Meta{Engines: registry.CudaMtpm,
+		Description: "SplitMix64 at a counter offset; cuda-mtpm's cross-check generator"})
 }
 
 // ---------------------------------------------------------------------------------------------------

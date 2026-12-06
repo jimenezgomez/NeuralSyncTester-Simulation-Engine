@@ -15,10 +15,16 @@ type AttackFactory func(settings AttackSettings, simulationInstance *engine.Simu
 // in a new file and call RegisterAttack from that file's init function.
 var attackTypes = registry.New[AttackFactory]("attack type")
 
-// RegisterAttack makes an attack available under name (canonical, stored in the database) and aliases.
-func RegisterAttack(name string, factory AttackFactory, aliases ...string) {
-	attackTypes.Register(name, factory, aliases...)
+// RegisterAttack makes an attack available under name (canonical, stored in the database).
+func RegisterAttack(name string, factory AttackFactory, meta registry.Meta) {
+	attackTypes.Register(name, factory, meta)
 }
+
+// AttackInfo returns an attack's canonical name and metadata (e.g. whether cuda-mtpm implements it).
+func AttackInfo(name string) (registry.Info, error) { return attackTypes.Info(name) }
+
+// AttackList returns every attack's canonical name and metadata.
+func AttackList() []registry.Info { return attackTypes.List() }
 
 // GetAttack returns the factory registered under name and the attack's canonical name.
 func GetAttack(name string) (AttackFactory, string, error) { return attackTypes.Get(name) }

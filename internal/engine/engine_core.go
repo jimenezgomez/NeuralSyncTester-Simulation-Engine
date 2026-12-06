@@ -2,6 +2,7 @@ package engine
 
 import (
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_core"
+	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_learnRules"
 )
 
 func (mtpmState *MTPMState) Stimulate(settings MTPMSettings, firstLayerInput [][]int) {
@@ -29,23 +30,26 @@ func (mtpmState *MTPMState) Stimulate(settings MTPMSettings, firstLayerInput [][
 	mtpmState.NetworkOutput = tpm_core.Thau(outputs[settings.H-1], settings.K[settings.H-1])
 }
 
+// Learn updates the weights towards this machine's own output, given the other party's output.
 func (mtpmState *MTPMState) Learn(settings MTPMSettings, remoteOutput int) {
-	for layer := 0; layer < settings.H; layer++ {
-		settings.learnRuleHandler.TPMLearnLayer(
-			settings.K[layer], settings.N[layer], settings.L,
-			mtpmState.Weights[layer],
-			mtpmState.InputBuffer[layer], mtpmState.OutputBuffer[layer],
-			mtpmState.NetworkOutput, remoteOutput)
-	}
+	mtpmState.LearnWithOutputs(settings, mtpmState.NetworkOutput, remoteOutput)
 }
 
+// LearnWithOutputs updates the weights with the configured learning rule; output_A is the output the
+// machine learns towards (tau_A) and output_B the other party's (tau_B). The rule sees the whole
+// network as left by the last Stimulate (plus any attacker correction in OutputBuffer).
 func (mtpmState *MTPMState) LearnWithOutputs(settings MTPMSettings, output_A, output_B int) {
-	for layer := 0; layer < settings.H; layer++ {
-		settings.learnRuleHandler.TPMLearnLayer(
-			settings.K[layer], settings.N[layer], settings.L,
-			mtpmState.Weights[layer],
-			mtpmState.InputBuffer[layer], mtpmState.OutputBuffer[layer],
-			output_A, output_B)
+	settings.learnRuleHandler.LearnNetwork(mtpmState.Network(settings), output_A, output_B)
+}
+
+// Network returns the learning rule's view of this state (shares its slices; no copy).
+func (mtpmState *MTPMState) Network(settings MTPMSettings) tpm_learnRules.Network {
+	return tpm_learnRules.Network{
+		K: settings.K, N: settings.N, L: settings.L,
+		Weights:    mtpmState.Weights,
+		Inputs:     mtpmState.InputBuffer,
+		Outputs:    mtpmState.OutputBuffer,
+		InputIndex: settings.inputIndex,
 	}
 }
 

@@ -24,7 +24,8 @@ type MTPMSettings struct {
 	LearnRule           string
 	Scenario            string
 	stimulationHandlers tpm_stimHandlers.TPMStimulationHandlers
-	learnRuleHandler    tpm_learnRules.TPMLearnRuleHandler
+	learnRuleHandler    tpm_learnRules.NetworkLearnRule
+	inputIndex          func(l, j, k int) int // wiring as an index map; nil if the scenario has none
 }
 
 // NewMTPMSettings builds the settings of an MTPM. learnRule and scenario are looked up by name in the
@@ -49,6 +50,12 @@ func NewMTPMSettingsChecked(K, N []int, L, M, H int, learnRule, scenario string)
 		return MTPMSettings{}, err
 	}
 
+	var inputIndex func(l, j, k int) int
+	if indexer, ok := stimHandler.(tpm_stimHandlers.InputIndexer); ok {
+		n := N
+		inputIndex = func(l, j, k int) int { return indexer.InputIndex(n[l], j, k) }
+	}
+
 	return MTPMSettings{
 		H:                   H,
 		K:                   K,
@@ -59,6 +66,7 @@ func NewMTPMSettingsChecked(K, N []int, L, M, H int, learnRule, scenario string)
 		Scenario:            scenario,
 		stimulationHandlers: stimHandler,
 		learnRuleHandler:    ruleHandler,
+		inputIndex:          inputIndex,
 	}, nil
 }
 

@@ -4,11 +4,15 @@ import (
 	"math"
 
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/internal/engine"
+	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/registry"
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_core"
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_rng"
 )
 
-func init() { RegisterAttack("GEOMETRIC", NewGeomAttack, "FLIPPING") }
+func init() {
+	RegisterAttack("GEOMETRIC", NewGeomAttack, registry.Meta{Aliases: []string{"FLIPPING"}, Engines: registry.CudaMtpm,
+		Description: "on a wrong tau, flips the last-layer neuron with the smallest |h|, then learns"})
+}
 
 func NewGeomAttack(attackSettings AttackSettings, simulationInstance *engine.SimulationInstance, rng tpm_rng.SessionRNG) AttackInstance {
 	attackerCount := attackSettings.AttackerLimit

@@ -1,6 +1,9 @@
 package tpm_learnRules
 
-import "github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_core"
+import (
+	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/registry"
+	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_core"
+)
 
 type TPMLearnRuleHandler interface {
 	TPMLearnLayer(k int, n int, l int, weights [][]int, stimulus [][]int, outputs []int, output_a int, output_b int)
@@ -12,9 +15,12 @@ type RandomWalkLearnRule struct{}
 
 // Canonical names are the ones already stored in the database.
 func init() {
-	Register("HEBBIAN", HebbianLearnRule{})
-	Register("ANTI-HEBBIAN", AntiHebbianLearnRule{}, "ANTIHEBBIAN")
-	Register("RANDOM-WALK", RandomWalkLearnRule{}, "RANDOM", "RANDOMWALK")
+	Register("HEBBIAN", HebbianLearnRule{}, registry.Meta{
+		Engines: registry.CudaMtpm, Description: "w += x*tau where sigma == tau (every layer)"})
+	Register("ANTI-HEBBIAN", AntiHebbianLearnRule{}, registry.Meta{Aliases: []string{"ANTIHEBBIAN"},
+		Engines: registry.CudaMtpm, Description: "w -= x*tau where sigma == tau (every layer)"})
+	Register("RANDOM-WALK", RandomWalkLearnRule{}, registry.Meta{Aliases: []string{"RANDOM", "RANDOMWALK"},
+		Engines: registry.CudaMtpm, Description: "w += x where sigma == tau (every layer)"})
 }
 
 func (learnRule HebbianLearnRule) TPMLearnLayer(k int, n int, l int, weights [][]int, stimulus [][]int, outputs []int, output_a int, output_b int) {

@@ -1,8 +1,16 @@
 package tpm_stimHandlers
 
+import "github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/registry"
+
 type PartialOverlapTPM struct{}
 
-func init() { Register("PARTIAL_OVERLAP", PartialOverlapTPM{}, "PARTIALLY_CONNECTED") }
+func init() {
+	Register("PARTIAL_OVERLAP", PartialOverlapTPM{}, registry.Meta{Aliases: []string{"PARTIALLY_CONNECTED"},
+		Engines: registry.CudaMtpm, Description: "stride-1 window: in[j][k] = out[j+k], N = K_prev - K + 1"})
+}
+
+// InputIndex: in[j][k] = out[j + k].
+func (PartialOverlapTPM) InputIndex(_, j, k int) int { return j + k }
 
 func (tpm PartialOverlapTPM) CreateStimulationStructure(k []int, n_0 int) []int {
 	prev := -1

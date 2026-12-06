@@ -2,6 +2,7 @@ package attacks
 
 import (
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/internal/engine"
+	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/registry"
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_rng"
 )
 
@@ -10,7 +11,10 @@ import (
 // which has 0.98 fraction of correct values for the weights at
 // the synchronization time between the parties.
 
-func init() { RegisterAttack("SIMPLE", NewSimpleAttack, "NAIVE") }
+func init() {
+	RegisterAttack("SIMPLE", NewSimpleAttack, registry.Meta{Aliases: []string{"NAIVE"}, Engines: registry.CudaMtpm,
+		Description: "learns on every A/B learning step with its own sigmas, no correction"})
+}
 
 func NewSimpleAttack(attackSettings AttackSettings, simulationInstance *engine.SimulationInstance, rng tpm_rng.SessionRNG) AttackInstance {
 	attackerCount := attackSettings.AttackerLimit

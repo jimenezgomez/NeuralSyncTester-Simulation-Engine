@@ -41,10 +41,21 @@ func (RandomTieBreak) Pick(candidates []int, rng tpm_rng.SessionRNG) int {
 // tieBreakers holds every strategy by name; add one with RegisterTieBreaker from its file's init.
 var tieBreakers = registry.New[TieBreaker]("tie-break strategy")
 
-// RegisterTieBreaker makes a strategy available under its name and aliases.
-func RegisterTieBreaker(t TieBreaker, aliases ...string) {
-	tieBreakers.Register(t.Name(), t, aliases...)
+// RegisterTieBreaker makes a strategy available under its name (canonical, stored in the database).
+func RegisterTieBreaker(t TieBreaker, meta registry.Meta) {
+	tieBreakers.Register(t.Name(), t, meta)
 }
+
+// TieBreakInfo returns a strategy's canonical name and metadata (e.g. whether cuda-mtpm implements it).
+func TieBreakInfo(name string) (registry.Info, error) {
+	if strings.TrimSpace(name) == "" {
+		name = DefaultTieBreak
+	}
+	return tieBreakers.Info(name)
+}
+
+// TieBreakList returns every strategy's canonical name and metadata.
+func TieBreakList() []registry.Info { return tieBreakers.List() }
 
 // GetTieBreaker returns the strategy registered under name; empty means DefaultTieBreak.
 func GetTieBreaker(name string) (TieBreaker, error) {
@@ -59,6 +70,8 @@ func GetTieBreaker(name string) (TieBreaker, error) {
 func TieBreakNames() []string { return tieBreakers.Names() }
 
 func init() {
-	RegisterTieBreaker(LowestIndexTieBreak{}, "LOWEST", "FIRST")
-	RegisterTieBreaker(RandomTieBreak{})
+	RegisterTieBreaker(LowestIndexTieBreak{}, registry.Meta{Aliases: []string{"LOWEST", "FIRST"},
+		Engines: registry.CudaMtpm, Description: "flip the tied neuron with the lowest index (cuda-mtpm argmin)"})
+	RegisterTieBreaker(RandomTieBreak{}, registry.Meta{
+		Description: "flip a uniformly random tied neuron (session RNG); not in cuda-mtpm yet"})
 }

@@ -41,6 +41,7 @@ var attackCmd = &cobra.Command{
 			if err := validateSettingsForRNG(batchCollected.Path, batchCollected.SettingsList); err != nil {
 				log.Fatal(err)
 			}
+			reportEngineGaps(batchCollected.Path, batchCollected.SettingsList, GlobalSimulationConfig.AttackModes)
 			for _, mtpmSettings := range batchCollected.SettingsList {
 				simulationPool.Go(func() { RunInstance(mtpmSettings) })
 			}

@@ -2,6 +2,7 @@ package attacks
 
 import (
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/internal/engine"
+	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/registry"
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_rng"
 )
 
@@ -11,7 +12,10 @@ import (
 //
 // Parity reference: cuda-mtpm, mtpm/reference.py (_swarm) and mtpm/csrc/swarm_pass.cu.
 
-func init() { RegisterAttack("MAJORITY", NewMajorityAttack, "MAJORITY_FLIPPING") }
+func init() {
+	RegisterAttack("MAJORITY", NewMajorityAttack, registry.Meta{Aliases: []string{"MAJORITY_FLIPPING"}, Engines: registry.CudaMtpm,
+		Description: "geometric; from step 100, odd steps adopt the most common last-layer pattern"})
+}
 
 func NewMajorityAttack(attackSettings AttackSettings, simulationInstance *engine.SimulationInstance, rng tpm_rng.SessionRNG) AttackInstance {
 	attackerCount := attackSettings.AttackerLimit

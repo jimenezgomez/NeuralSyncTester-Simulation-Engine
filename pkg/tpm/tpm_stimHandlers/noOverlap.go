@@ -1,8 +1,16 @@
 package tpm_stimHandlers
 
+import "github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/registry"
+
 type NoOverlapTPM struct{}
 
-func init() { Register("NO_OVERLAP", NoOverlapTPM{}) }
+func init() {
+	Register("NO_OVERLAP", NoOverlapTPM{}, registry.Meta{Engines: registry.CudaMtpm,
+		Description: "tree: neuron j reads its own block of outputs, in[j][k] = out[N*j+k]"})
+}
+
+// InputIndex: in[j][k] = out[N_l*j + k].
+func (NoOverlapTPM) InputIndex(n_l, j, k int) int { return n_l*j + k }
 
 func (tpm NoOverlapTPM) CreateStimulationStructure(n []int, k_last int) []int {
 	h := len(n)

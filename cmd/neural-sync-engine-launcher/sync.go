@@ -40,6 +40,7 @@ var syncCmd = &cobra.Command{
 			if err := validateSettingsForRNG(batchCollected.Path, batchCollected.SettingsList); err != nil {
 				log.Fatal(err)
 			}
+			reportEngineGaps(batchCollected.Path, batchCollected.SettingsList, nil)
 			for _, mtpmSettings := range batchCollected.SettingsList {
 				simulationPool.Go(func() { RunSyncInstance(mtpmSettings) })
 			}

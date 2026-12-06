@@ -3,6 +3,7 @@ package attacks
 import (
 	"testing"
 
+	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/registry"
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_rng"
 )
 
@@ -57,5 +58,16 @@ func TestAttackNamesBackwardCompatible(t *testing.T) {
 	}
 	if _, _, err := GetAttack("GENETIC"); err == nil {
 		t.Error("unknown attack must fail")
+	}
+}
+
+func TestAttackEngineGaps(t *testing.T) {
+	lowest, _ := GetTieBreaker("LOWEST_INDEX")
+	random, _ := GetTieBreaker("RANDOM")
+	if gaps := EngineGaps("MAJORITY", lowest, registry.EngineCudaMtpm); len(gaps) != 0 {
+		t.Errorf("MAJORITY + LOWEST_INDEX reported gaps: %v", gaps)
+	}
+	if gaps := EngineGaps("GEOMETRIC", random, registry.EngineCudaMtpm); len(gaps) != 1 || gaps[0] != "tie-break RANDOM" {
+		t.Errorf("GEOMETRIC + RANDOM gaps = %v, want the tie-break", gaps)
 	}
 }

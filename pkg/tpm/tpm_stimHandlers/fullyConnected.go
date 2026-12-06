@@ -1,8 +1,16 @@
 package tpm_stimHandlers
 
+import "github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/registry"
+
 type FullOverlapTPM struct{}
 
-func init() { Register("FULL_OVERLAP", FullOverlapTPM{}, "FULLY_CONNECTED") }
+func init() {
+	Register("FULL_OVERLAP", FullOverlapTPM{}, registry.Meta{Aliases: []string{"FULLY_CONNECTED"},
+		Engines: registry.CudaMtpm, Description: "all-to-all: in[j][k] = out[k], N = K_prev"})
+}
+
+// InputIndex: in[j][k] = out[k].
+func (FullOverlapTPM) InputIndex(_, _, k int) int { return k }
 
 func (tpm FullOverlapTPM) CreateStimulationStructure(k []int, n_0 int) []int {
 	h := len(k)
