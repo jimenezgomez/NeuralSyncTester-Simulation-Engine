@@ -44,3 +44,18 @@ func TestRandomTieBreak(t *testing.T) {
 		}
 	}
 }
+
+// Every name the former attack switch accepted must still resolve, to one canonical name per attack.
+func TestAttackNamesBackwardCompatible(t *testing.T) {
+	for name, want := range map[string]string{
+		"SIMPLE": "SIMPLE", "naive": "SIMPLE", "GEOMETRIC": "GEOMETRIC",
+		"MAJORITY": "MAJORITY", "MAJORITY-FLIPPING": "MAJORITY", "majority flipping": "MAJORITY",
+	} {
+		if _, canonical, err := GetAttack(name); err != nil || canonical != want {
+			t.Errorf("GetAttack(%q) = %q, %v; want %q", name, canonical, err, want)
+		}
+	}
+	if _, _, err := GetAttack("GENETIC"); err == nil {
+		t.Error("unknown attack must fail")
+	}
+}

@@ -10,6 +10,8 @@ import (
 // which has 0.98 fraction of correct values for the weights at
 // the synchronization time between the parties.
 
+func init() { RegisterAttack("SIMPLE", NewSimpleAttack, "NAIVE") }
+
 func NewSimpleAttack(attackSettings AttackSettings, simulationInstance *engine.SimulationInstance, rng tpm_rng.SessionRNG) AttackInstance {
 	attackerCount := attackSettings.AttackerLimit
 	attackers := newAttackers(attackSettings.MTPMSettings, rng, attackerCount)

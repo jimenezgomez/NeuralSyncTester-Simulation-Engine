@@ -11,6 +11,8 @@ import (
 //
 // Parity reference: cuda-mtpm, mtpm/reference.py (_swarm) and mtpm/csrc/swarm_pass.cu.
 
+func init() { RegisterAttack("MAJORITY", NewMajorityAttack, "MAJORITY_FLIPPING") }
+
 func NewMajorityAttack(attackSettings AttackSettings, simulationInstance *engine.SimulationInstance, rng tpm_rng.SessionRNG) AttackInstance {
 	attackerCount := attackSettings.AttackerLimit
 	attackers := newAttackers(attackSettings.MTPMSettings, rng, attackerCount)

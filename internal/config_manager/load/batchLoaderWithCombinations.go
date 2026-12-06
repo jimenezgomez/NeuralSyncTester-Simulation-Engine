@@ -42,7 +42,10 @@ func LoadBatchSettingsFromFile_Combinations(filename string) ([]engine.MTPMSetti
 		for _, m := range raw.MConfigs {
 			for _, l := range raw.LConfigs {
 				for _, rule := range raw.LearnRules {
-					tpmInstanceSettings := engine.NewMTPMSettings(k, n, l, m, h, rule, raw.Scenario)
+					tpmInstanceSettings, err := engine.NewMTPMSettingsChecked(k, n, l, m, h, rule, raw.Scenario)
+					if err != nil {
+						return nil, nil, err
+					}
 					settings = append(settings, tpmInstanceSettings)
 				}
 			}

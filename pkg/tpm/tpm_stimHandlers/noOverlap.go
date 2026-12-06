@@ -2,6 +2,8 @@ package tpm_stimHandlers
 
 type NoOverlapTPM struct{}
 
+func init() { Register("NO_OVERLAP", NoOverlapTPM{}) }
+
 func (tpm NoOverlapTPM) CreateStimulationStructure(n []int, k_last int) []int {
 	h := len(n)
 	k := make([]int, h)

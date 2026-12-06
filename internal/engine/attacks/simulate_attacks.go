@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log"
 	"sort"
-	"strings"
 	"time"
 
 	config_manager "github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/internal/config_manager/load"
@@ -23,6 +22,9 @@ func RunTrackedAttack(trackedState *engine.TrackedMTPMSession, attackType string
 	settings := trackedState.GetSettings()
 	rng := source.RNG()
 
+	if _, canonical, err := GetAttack(attackType); err == nil {
+		attackType = canonical // store one name per attack ("NAIVE" -> "SIMPLE")
+	}
 	attackSettings := AttackSettings{
 		MTPMSettings:  settings,
 		AttackerLimit: simConfig.DefaultAttackerLimit,
@@ -194,17 +196,13 @@ func GetTopAttackersByWeight(instance AttackInstance) []*AttackerState {
 	return attackers
 }
 
+// CreateAttackInstance builds the attack named by attackSettings.AttackType (looked up in the attack
+// registry). It returns nil for an unknown attack type.
 func CreateAttackInstance(simulationInstance *engine.SimulationInstance, attackSettings AttackSettings, rng tpm_rng.SessionRNG) *AttackInstance {
-	switch strings.ToUpper(attackSettings.AttackType) {
-	case "SIMPLE", "NAIVE":
-		attackInstance := NewSimpleAttack(attackSettings, simulationInstance, rng)
-		return &attackInstance
-	case "GEOMETRIC":
-		attackInstance := NewGeomAttack(attackSettings, simulationInstance, rng)
-		return &attackInstance
-	case "MAJORITY", "MAJORITY-FLIPPING", "MAJORITY FLIPPING":
-		attackInstance := NewMajorityAttack(attackSettings, simulationInstance, rng)
-		return &attackInstance
+	factory, _, err := GetAttack(attackSettings.AttackType)
+	if err != nil {
+		return nil
 	}
-	return nil
+	attackInstance := factory(attackSettings, simulationInstance, rng)
+	return &attackInstance
 }

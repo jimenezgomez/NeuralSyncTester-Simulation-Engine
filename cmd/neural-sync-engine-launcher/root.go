@@ -52,6 +52,11 @@ var rootCmd = &cobra.Command{
 		if globalTieBreak, err = attacks.GetTieBreaker(GlobalSimulationConfig.TieBreak); err != nil {
 			return fmt.Errorf("simulation config tie_break: %w", err)
 		}
+		for _, attackType := range GlobalSimulationConfig.AttackModes {
+			if _, _, err := attacks.GetAttack(attackType); err != nil {
+				return fmt.Errorf("simulation config attack_modes: %w", err)
+			}
+		}
 		log.Printf("RNG: %s (seeded: %v, seed: %d), tie-break: %s",
 			globalRNG.Name(), globalRNG.Seeded(), GlobalSimulationConfig.RNG.Seed, globalTieBreak.Name())
 

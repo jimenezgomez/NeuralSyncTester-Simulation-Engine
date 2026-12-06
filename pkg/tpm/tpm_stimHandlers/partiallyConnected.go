@@ -2,6 +2,8 @@ package tpm_stimHandlers
 
 type PartialOverlapTPM struct{}
 
+func init() { Register("PARTIAL_OVERLAP", PartialOverlapTPM{}, "PARTIALLY_CONNECTED") }
+
 func (tpm PartialOverlapTPM) CreateStimulationStructure(k []int, n_0 int) []int {
 	prev := -1
 	h := len(k)

@@ -2,6 +2,8 @@ package tpm_stimHandlers
 
 type FullOverlapTPM struct{}
 
+func init() { Register("FULL_OVERLAP", FullOverlapTPM{}, "FULLY_CONNECTED") }
+
 func (tpm FullOverlapTPM) CreateStimulationStructure(k []int, n_0 int) []int {
 	h := len(k)
 	n := make([]int, h)

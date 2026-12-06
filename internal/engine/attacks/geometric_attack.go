@@ -8,6 +8,8 @@ import (
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_rng"
 )
 
+func init() { RegisterAttack("GEOMETRIC", NewGeomAttack, "FLIPPING") }
+
 func NewGeomAttack(attackSettings AttackSettings, simulationInstance *engine.SimulationInstance, rng tpm_rng.SessionRNG) AttackInstance {
 	attackerCount := attackSettings.AttackerLimit
 	attackers := newAttackers(attackSettings.MTPMSettings, rng, attackerCount)

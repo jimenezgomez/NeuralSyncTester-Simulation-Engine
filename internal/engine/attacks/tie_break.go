@@ -1,10 +1,9 @@
 package attacks
 
 import (
-	"fmt"
-	"sort"
 	"strings"
 
+	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/registry"
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_rng"
 )
 
@@ -39,17 +38,12 @@ func (RandomTieBreak) Pick(candidates []int, rng tpm_rng.SessionRNG) int {
 	return candidates[rng.Intn(len(candidates))]
 }
 
-var tieBreakers = map[string]TieBreaker{}
+// tieBreakers holds every strategy by name; add one with RegisterTieBreaker from its file's init.
+var tieBreakers = registry.New[TieBreaker]("tie-break strategy")
 
-// RegisterTieBreaker makes a strategy available under its name and aliases (call from init).
+// RegisterTieBreaker makes a strategy available under its name and aliases.
 func RegisterTieBreaker(t TieBreaker, aliases ...string) {
-	for _, name := range append([]string{t.Name()}, aliases...) {
-		key := normalizeName(name)
-		if _, dup := tieBreakers[key]; dup {
-			panic("tie-break strategy registered twice: " + key)
-		}
-		tieBreakers[key] = t
-	}
+	tieBreakers.Register(t.Name(), t, aliases...)
 }
 
 // GetTieBreaker returns the strategy registered under name; empty means DefaultTieBreak.
@@ -57,20 +51,12 @@ func GetTieBreaker(name string) (TieBreaker, error) {
 	if strings.TrimSpace(name) == "" {
 		name = DefaultTieBreak
 	}
-	if t, ok := tieBreakers[normalizeName(name)]; ok {
-		return t, nil
-	}
-	names := make([]string, 0, len(tieBreakers))
-	for n := range tieBreakers {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	return nil, fmt.Errorf("unknown tie-break strategy %q (available: %s)", name, strings.Join(names, ", "))
+	t, _, err := tieBreakers.Get(name)
+	return t, err
 }
 
-func normalizeName(name string) string {
-	return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(name), "-", "_"))
-}
+// TieBreakNames lists the canonical names of the registered strategies.
+func TieBreakNames() []string { return tieBreakers.Names() }
 
 func init() {
 	RegisterTieBreaker(LowestIndexTieBreak{}, "LOWEST", "FIRST")

@@ -10,6 +10,13 @@ type HebbianLearnRule struct{}
 type AntiHebbianLearnRule struct{}
 type RandomWalkLearnRule struct{}
 
+// Canonical names are the ones already stored in the database.
+func init() {
+	Register("HEBBIAN", HebbianLearnRule{})
+	Register("ANTI-HEBBIAN", AntiHebbianLearnRule{}, "ANTIHEBBIAN")
+	Register("RANDOM-WALK", RandomWalkLearnRule{}, "RANDOM", "RANDOMWALK")
+}
+
 func (learnRule HebbianLearnRule) TPMLearnLayer(k int, n int, l int, weights [][]int, stimulus [][]int, outputs []int, output_a int, output_b int) {
 	agreement := tpm_core.HeavisideStep(output_a * output_b)
 	for i := 0; i < k; i++ {

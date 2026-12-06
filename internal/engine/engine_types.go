@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -28,34 +27,26 @@ type MTPMSettings struct {
 	learnRuleHandler    tpm_learnRules.TPMLearnRuleHandler
 }
 
+// NewMTPMSettings builds the settings of an MTPM. learnRule and scenario are looked up by name in the
+// tpm_learnRules and tpm_stimHandlers registries; LearnRule and Scenario keep their canonical names.
+// It panics on an unknown name; use NewMTPMSettingsChecked to get an error instead.
 func NewMTPMSettings(K, N []int, L, M, H int, learnRule, scenario string) MTPMSettings {
-	var stimHandler tpm_stimHandlers.TPMStimulationHandlers
-	var ruleHandler tpm_learnRules.TPMLearnRuleHandler
-
-	scenario = strings.ToUpper(strings.TrimSpace(scenario))
-	learnRule = strings.ToUpper(strings.TrimSpace(learnRule))
-
-	switch scenario {
-	case "NO_OVERLAP", "NO OVERLAP":
-		stimHandler = tpm_stimHandlers.NoOverlapTPM{}
-	case "PARTIAL_OVERLAP", "PARTIAL OVERLAP", "PARTIALLY_CONNECTED", "PARTIALLY CONNECTED":
-		stimHandler = tpm_stimHandlers.PartialOverlapTPM{}
-	case "FULL_OVERLAP", "FULL OVERLAP", "FULLY_CONNECTED", "FULLY CONNECTED":
-		stimHandler = tpm_stimHandlers.FullOverlapTPM{}
-	default:
-		panic("No valid scenario was selected.")
-
+	settings, err := NewMTPMSettingsChecked(K, N, L, M, H, learnRule, scenario)
+	if err != nil {
+		panic(err.Error())
 	}
+	return settings
+}
 
-	switch learnRule {
-	case "HEBBIAN":
-		ruleHandler = tpm_learnRules.HebbianLearnRule{}
-	case "ANTI-HEBBIAN", "ANTIHEBBIAN", "ANTI HEBBIAN":
-		ruleHandler = tpm_learnRules.AntiHebbianLearnRule{}
-	case "RANDOM-WALK", "RANDOM", "RANDOMWALK", "RANDOM WALK":
-		ruleHandler = tpm_learnRules.RandomWalkLearnRule{}
-	default:
-		panic("No valid learning rule was selected.")
+// NewMTPMSettingsChecked is NewMTPMSettings returning an error for an unknown learning rule or scenario.
+func NewMTPMSettingsChecked(K, N []int, L, M, H int, learnRule, scenario string) (MTPMSettings, error) {
+	stimHandler, scenario, err := tpm_stimHandlers.Get(scenario)
+	if err != nil {
+		return MTPMSettings{}, err
+	}
+	ruleHandler, learnRule, err := tpm_learnRules.Get(learnRule)
+	if err != nil {
+		return MTPMSettings{}, err
 	}
 
 	return MTPMSettings{
@@ -68,7 +59,7 @@ func NewMTPMSettings(K, N []int, L, M, H int, learnRule, scenario string) MTPMSe
 		Scenario:            scenario,
 		stimulationHandlers: stimHandler,
 		learnRuleHandler:    ruleHandler,
-	}
+	}, nil
 }
 
 // Core network state, reusable across different types
@@ -81,7 +72,7 @@ type MTPMState struct {
 
 // NewMTPMState creates a state with initial weights from the OS entropy source (not reproducible).
 func NewMTPMState(settings MTPMSettings) MTPMState {
-	osRNG, _ := tpm_rng.Get(tpm_rng.Default)
+	osRNG, _ := tpm_rng.Get(tpm_rng.OSEntropy)
 	return NewMTPMStateFrom(settings, osRNG.Session(0, 0), tpm_rng.MachineA)
 }
 

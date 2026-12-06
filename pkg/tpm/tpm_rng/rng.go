@@ -15,9 +15,8 @@ package tpm_rng
 
 import (
 	"fmt"
-	"sort"
-	"strings"
-	"sync"
+
+	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/registry"
 )
 
 // Machine ids shared with cuda-mtpm.
@@ -53,57 +52,28 @@ type Generator interface {
 	Session(seed uint64, session int64) SessionRNG
 }
 
-var (
-	registryMu sync.RWMutex
-	registry   = map[string]Generator{}
-)
+// generators holds every generator by name.
+var generators = registry.New[Generator]("RNG")
 
-func normalize(name string) string {
-	return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(name), "-", "_"))
-}
-
-// Register makes a generator available under its name and any aliases. It panics on a duplicate name,
-// which can only be a programming error.
+// Register makes a generator available under its name and any aliases.
 func Register(g Generator, aliases ...string) {
-	registryMu.Lock()
-	defer registryMu.Unlock()
-	for _, name := range append([]string{g.Name()}, aliases...) {
-		key := normalize(name)
-		if _, dup := registry[key]; dup {
-			panic("tpm_rng: generator registered twice: " + key)
-		}
-		registry[key] = g
-	}
+	generators.Register(g.Name(), g, aliases...)
 }
 
-// Get returns the generator registered under name (case-insensitive; '-' and '_' are equivalent).
+// Get returns the generator registered under name (case-insensitive; '-', ' ' and '_' are equivalent).
 func Get(name string) (Generator, error) {
-	registryMu.RLock()
-	defer registryMu.RUnlock()
-	if g, ok := registry[normalize(name)]; ok {
-		return g, nil
-	}
-	return nil, fmt.Errorf("unknown RNG %q (available: %s)", name, strings.Join(namesLocked(), ", "))
+	g, _, err := generators.Get(name)
+	return g, err
 }
 
-// Names lists the registered names and aliases, sorted.
-func Names() []string {
-	registryMu.RLock()
-	defer registryMu.RUnlock()
-	return namesLocked()
-}
+// Names lists the canonical names of the registered generators.
+func Names() []string { return generators.Names() }
 
-func namesLocked() []string {
-	names := make([]string, 0, len(registry))
-	for name := range registry {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
-}
+// Default is the generator used when none is configured: PHILOX, as cuda-mtpm.
+const Default = "PHILOX"
 
-// Default is the generator used when none is configured: the engine's historical behaviour.
-const Default = "OS_ENTROPY"
+// OSEntropy names the non-reproducible generator backed by the operating system (crypto/rand).
+const OSEntropy = "OS_ENTROPY"
 
 func init() {
 	Register(osEntropy{}, "CRYPTO", "OS")
