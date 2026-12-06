@@ -31,13 +31,14 @@ attack_modes:
 
 ##-----------------RANDOMNESS---------------##
 # Random number generator of every session (initial weights, public inputs, random tie-breaks).
-#   OS_ENTROPY  crypto/rand, not reproducible (seed ignored)
-#   PHILOX      Philox4x32-10, reproducible and bit-exact with cuda-mtpm (its default)
+#   PHILOX      Philox4x32-10, reproducible and bit-exact with cuda-mtpm (default, as in cuda-mtpm)
 #   SPLITMIX    SplitMix64, reproducible and bit-exact with cuda-mtpm's Rng.SPLITMIX
+#   OS_ENTROPY  crypto/rand, not reproducible (seed ignored)
 # With PHILOX/SPLITMIX, repetition r of a configuration is session r under `seed`:
 # same seed -> same sessions, here and in cuda-mtpm. PHILOX/SPLITMIX require M = 1.
+# Re-running an experiment with the same seed repeats the same sessions: change the seed to get new ones.
 rng:
-  generator: OS_ENTROPY
+  generator: PHILOX
   seed: 0
 
 # Tie-break of the geometric correction when several last-layer neurons share the smallest |h|.

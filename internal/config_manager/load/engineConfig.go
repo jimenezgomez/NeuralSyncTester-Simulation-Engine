@@ -50,8 +50,8 @@ func DefaultSimulationConfig() SimulationConfig {
 		DefaultAttackerLimit:  100,
 		StoreTopAttackerLimit: 10,
 		SyncRepetitions:       100,
-		AttackModes:           []string{"NAIVE", "GEOMETRIC", "MAJORITY"},
-		RNG:                   RNGConfig{Generator: "OS_ENTROPY"},
+		AttackModes:           []string{"SIMPLE", "GEOMETRIC", "MAJORITY"},
+		RNG:                   RNGConfig{Generator: "PHILOX"}, // as cuda-mtpm
 		TieBreak:              "LOWEST_INDEX",
 	}
 }
