@@ -21,6 +21,12 @@ CREATE TABLE IF NOT EXISTS sync_sessions (
     session_status TEXT
 );
 
+-- Reproducibility (cuda-mtpm parity): generator, seed (NULL if unseeded, e.g. OS_ENTROPY) and session index.
+-- A seeded session is replayed by running the same configuration with the same (rng, rng_seed, session_index).
+ALTER TABLE sync_sessions ADD COLUMN IF NOT EXISTS rng TEXT;
+ALTER TABLE sync_sessions ADD COLUMN IF NOT EXISTS rng_seed NUMERIC(20, 0);
+ALTER TABLE sync_sessions ADD COLUMN IF NOT EXISTS session_index BIGINT;
+
 CREATE INDEX IF NOT EXISTS idx_sessions_scenario_rule_h
     ON sync_sessions (scenario, learn_rule, h);
 CREATE INDEX IF NOT EXISTS idx_sessions_scenario_rule_size

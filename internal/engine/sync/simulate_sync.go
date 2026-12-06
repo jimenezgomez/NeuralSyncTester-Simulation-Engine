@@ -6,6 +6,7 @@ import (
 	config_manager "github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/internal/config_manager/load"
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/internal/engine"
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_core"
+	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_rng"
 )
 
 func SimulateSimpleSync(settings engine.MTPMSettings) engine.SimulationInstance {
@@ -47,14 +48,17 @@ func SimulateSimpleSync(settings engine.MTPMSettings) engine.SimulationInstance 
 	return simulationInstance
 }
 
-func SimulateTrackedSync(trackedState *engine.TrackedMTPMSession, simConfig config_manager.SimulationConfig, trackConfig config_manager.TrackingConfig) engine.SimulationResult {
+// SimulateTrackedSync runs one A/B synchronisation. All randomness (initial weights of A and B, the
+// public input of every step) comes from source, so a seeded source reproduces the session exactly.
+func SimulateTrackedSync(trackedState *engine.TrackedMTPMSession, source engine.SessionSource, simConfig config_manager.SimulationConfig, trackConfig config_manager.TrackingConfig) engine.SimulationResult {
 	settings := trackedState.Settings
+	rng := source.RNG()
 
 	simulationInstance := engine.SimulationInstance{
 		SimulationNumber: int(trackedState.GetSessionProgress()),
 		SimulationState: engine.SimulationState{
-			StateA: engine.NewMTPMState(settings),
-			StateB: engine.NewMTPMState(settings)},
+			StateA: engine.NewMTPMStateFrom(settings, rng, tpm_rng.MachineA),
+			StateB: engine.NewMTPMStateFrom(settings, rng, tpm_rng.MachineB)},
 		SimulationProgress: engine.SimulationProgress{
 			StimulateIterations: 0,
 			LearnIterations:     0,
@@ -67,12 +71,14 @@ func SimulateTrackedSync(trackedState *engine.TrackedMTPMSession, simConfig conf
 		simulationInstance.StateA.Weights, simulationInstance.StateB.Weights)
 
 	skipCounter := trackConfig.SkipIterations
+	var input_stimulus [][]int // reused every step
 	for !syncReached {
 		if simulationInstance.StimulateIterations >= simConfig.IterationLimit { // exactly IterationLimit steps, as cuda-mtpm max_steps
 			break
 		}
 
-		input_stimulus := tpm_core.CreateRandomStimulusArray(settings.K[0], settings.N[0], settings.M)
+		// 0-based step = iterations done so far
+		input_stimulus = rng.Stimulus(input_stimulus, int64(simulationInstance.StimulateIterations), settings.K[0], settings.N[0], settings.M)
 		simulationInstance.StateA.Stimulate(settings, input_stimulus)
 		simulationInstance.StateB.Stimulate(settings, input_stimulus)
 		simulationInstance.StimulateIterations += 1
@@ -106,6 +112,7 @@ func SimulateTrackedSync(trackedState *engine.TrackedMTPMSession, simConfig conf
 
 	result := engine.SimulationResult{
 		Settings:      settings,
+		RNG:           source.Info(),
 		InitialState:  startInstance.SimulationState,
 		FinalState:    simulationInstance.SimulationState,
 		Iterations:    simulationInstance.SimulationProgress,

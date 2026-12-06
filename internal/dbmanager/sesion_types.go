@@ -2,6 +2,7 @@ package dbmanager
 
 import (
 	"encoding/json"
+	"strconv"
 	"time"
 
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/internal/engine"
@@ -27,6 +28,17 @@ type SyncSessionLog struct {
 	InitialState        interface{}
 	FinalState          interface{}
 	SessionStatus       string
+	RNG                 string
+	RNGSeed             interface{} // decimal string, or nil when unseeded
+	SessionIndex        int64
+}
+
+// seedValue converts an optional uint64 seed into a NUMERIC-compatible value (nil -> NULL).
+func seedValue(seed *uint64) interface{} {
+	if seed == nil {
+		return nil
+	}
+	return strconv.FormatUint(*seed, 10)
 }
 
 func NewLogFromResult(res engine.SimulationResult) (SyncSessionLog, error) {
@@ -71,6 +83,9 @@ func NewLogFromResult(res engine.SimulationResult) (SyncSessionLog, error) {
 		InitialState:        initialState,
 		FinalState:          finalState,
 		SessionStatus:       res.SessionStatus,
+		RNG:                 res.RNG.Generator,
+		RNGSeed:             seedValue(res.RNG.Seed),
+		SessionIndex:        res.RNG.Session,
 	}, err
 }
 

@@ -2,6 +2,7 @@ package attacks
 
 import (
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/internal/engine"
+	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_rng"
 )
 
 //Original publication:
@@ -10,16 +11,12 @@ import (
 //
 // Parity reference: cuda-mtpm, mtpm/reference.py (_swarm) and mtpm/csrc/swarm_pass.cu.
 
-func NewMajorityAttack(attackSettings AttackSettings, simulationInstance *engine.SimulationInstance) AttackInstance {
+func NewMajorityAttack(attackSettings AttackSettings, simulationInstance *engine.SimulationInstance, rng tpm_rng.SessionRNG) AttackInstance {
 	attackerCount := attackSettings.AttackerLimit
-	attackers := make([]*AttackerState, attackerCount)
-	for i := 0; i < attackerCount; i++ {
-		attackers[i] = &AttackerState{
-			MTPMState:     engine.NewMTPMState(attackSettings.MTPMSettings),
-			attackerScore: 0, weightOverlap: 0}
-	}
+	attackers := newAttackers(attackSettings.MTPMSettings, rng, attackerCount)
 	attackInstance := AttackInstance{
 		SimulationInstance: simulationInstance,
+		rng:                rng,
 		attackerCount:      attackerCount,
 		attackerExec:       ExecMajorityAttack,
 		attackerCheck:      CheckMajorityAttack,
@@ -55,14 +52,14 @@ func ExecMajorityAttack(settings *AttackSettings, sessionState *AttackInstance, 
 	if !isMajorityStep(step) {
 		for _, attacker := range sessionState.attackerStates {
 			attacker.Stimulate(settings.MTPMSettings, input_stimulus)
-			learnGeomAttack(settings, attacker, output_A, output_B)
+			learnGeomAttack(settings, sessionState.rng, attacker, output_A, output_B)
 		}
 		return
 	}
 
 	// Every attacker stimulates and applies the geometric correction, then all of them adopt the
 	// most common last-layer representation. Hidden layers keep (and learn with) their own sigmas.
-	elected := getMostCommonCombination(*settings, sessionState.attackerStates, input_stimulus, output_A)
+	elected := getMostCommonCombination(*settings, sessionState.rng, sessionState.attackerStates, input_stimulus, output_A)
 	lastLayerIndex := settings.H - 1
 	for _, attacker := range sessionState.attackerStates {
 		copy(attacker.OutputBuffer[lastLayerIndex], elected)
@@ -90,7 +87,7 @@ func CheckMajorityAttack(settings *AttackSettings, sessionState *AttackInstance)
 // getMostCommonCombination stimulates every attacker, applies the geometric correction (so every
 // vote has product output_A) and returns the most common last-layer sigma pattern as a new slice.
 // Ties go to the larger encoded pattern, as in cuda-mtpm.
-func getMostCommonCombination(tpmSettings AttackSettings, tpmStates []*AttackerState, input_stimulus [][]int, output_A int) []int {
+func getMostCommonCombination(tpmSettings AttackSettings, rng tpm_rng.SessionRNG, tpmStates []*AttackerState, input_stimulus [][]int, output_A int) []int {
 	lastLayerIndex := tpmSettings.H - 1
 	kLast := tpmSettings.K[lastLayerIndex]
 	if kLast > MAX_MAJORITY_K {
@@ -101,7 +98,7 @@ func getMostCommonCombination(tpmSettings AttackSettings, tpmStates []*AttackerS
 	for _, tpm := range tpmStates {
 		tpm.Stimulate(tpmSettings.MTPMSettings, input_stimulus)
 		if tpm.NetworkOutput != output_A {
-			flipLowestLocalField(tpmSettings.MTPMSettings, tpm) //This way all attackers have the same output as Alice
+			flipLowestLocalField(tpmSettings.MTPMSettings, tpm, tpmSettings.tieBreaker(), rng) //This way all attackers have the same output as Alice
 		}
 		counts[encodeOutputsAsBits(tpm.OutputBuffer[lastLayerIndex])]++
 	}

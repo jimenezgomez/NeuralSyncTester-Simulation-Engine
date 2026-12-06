@@ -10,31 +10,39 @@ import (
 	config_manager "github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/internal/config_manager/load"
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/internal/engine"
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_core"
+	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_rng"
 )
 
 const ATTACKER_SCORE_THRESHOLD float64 = 0.98 //As described in 10.1103/PhysRevE.66.066102:
 
-func RunTrackedAttack(trackedState *engine.TrackedMTPMSession, attackType string, simConfig config_manager.SimulationConfig, trackConfig config_manager.TrackingConfig) AttackResult {
+// RunTrackedAttack runs one A/B synchronisation attacked by a population of attackers. All randomness
+// (initial weights of A, B and every attacker, public inputs, random tie-breaks) comes from source; with a
+// seeded source the session matches cuda-mtpm's session source.Session for the same seed. tieBreak nil
+// means DefaultTieBreak.
+func RunTrackedAttack(trackedState *engine.TrackedMTPMSession, attackType string, tieBreak TieBreaker, source engine.SessionSource, simConfig config_manager.SimulationConfig, trackConfig config_manager.TrackingConfig) AttackResult {
 	settings := trackedState.GetSettings()
+	rng := source.RNG()
 
 	attackSettings := AttackSettings{
 		MTPMSettings:  settings,
 		AttackerLimit: simConfig.DefaultAttackerLimit,
 		AttackType:    attackType,
+		TieBreak:      tieBreak,
 	}
+	attackSettings.TieBreak = attackSettings.tieBreaker() // resolve the default so results record it
 
 	simulationInstance := engine.SimulationInstance{
 		SimulationNumber: int(trackedState.GetSessionProgress()),
 		SimulationState: engine.SimulationState{
-			StateA: engine.NewMTPMState(settings),
-			StateB: engine.NewMTPMState(settings)},
+			StateA: engine.NewMTPMStateFrom(settings, rng, tpm_rng.MachineA),
+			StateB: engine.NewMTPMStateFrom(settings, rng, tpm_rng.MachineB)},
 		SimulationProgress: engine.SimulationProgress{
 			StimulateIterations: 0,
 			LearnIterations:     0,
 		},
 	}
 
-	attackInstance := CreateAttackInstance(&simulationInstance, attackSettings)
+	attackInstance := CreateAttackInstance(&simulationInstance, attackSettings, rng)
 	if attackInstance == nil {
 		panic("The requested attack type was not found. - " + attackSettings.AttackType)
 	}
@@ -47,12 +55,14 @@ func RunTrackedAttack(trackedState *engine.TrackedMTPMSession, attackType string
 
 	checkResult := 0
 	skipCounter := trackConfig.SkipIterations
+	var input_stimulus [][]int // reused every step
 	for !syncReached {
 		if simulationInstance.StimulateIterations >= simConfig.IterationLimit { // exactly IterationLimit steps, as cuda-mtpm max_steps
 			break
 		}
 
-		input_stimulus := tpm_core.CreateRandomStimulusArray(settings.K[0], settings.N[0], settings.M)
+		// 0-based step = iterations done so far
+		input_stimulus = rng.Stimulus(input_stimulus, int64(simulationInstance.StimulateIterations), settings.K[0], settings.N[0], settings.M)
 		simulationInstance.StateA.Stimulate(settings, input_stimulus)
 		simulationInstance.StateB.Stimulate(settings, input_stimulus)
 		// StimulateAllAttackers(attackSettings, attackInstance, input_stimulus)
@@ -102,7 +112,9 @@ func RunTrackedAttack(trackedState *engine.TrackedMTPMSession, attackType string
 	bestAttackerOverlap := -1.0
 	bestAttackerScore := -1.0
 	successfulAttackers := 0
-	for _, attacker := range attackInstance.attackerStates {
+	attackerScores := make([]float64, len(attackInstance.attackerStates))
+	for p, attacker := range attackInstance.attackerStates {
+		attackerScores[p] = attacker.attackerScore
 		if attacker.attackerScore > bestAttackerScore {
 			bestAttackerScore = attacker.attackerScore
 			bestAttackerOverlap = attacker.weightOverlap
@@ -132,6 +144,7 @@ func RunTrackedAttack(trackedState *engine.TrackedMTPMSession, attackType string
 
 	result := AttackResult{
 		Settings:            attackSettings,
+		RNG:                 source.Info(),
 		FinalState:          simulationInstance,
 		SessionStatus:       status,
 		StartTime:           trackedState.StartTime,
@@ -140,6 +153,7 @@ func RunTrackedAttack(trackedState *engine.TrackedMTPMSession, attackType string
 		BestAttackerScore:   bestAttackerScore,
 		BestAttackerOverlap: bestAttackerOverlap,
 		SuccessfulAttackers: successfulAttackers,
+		AttackerScores:      attackerScores,
 	}
 
 	return result
@@ -180,16 +194,16 @@ func GetTopAttackersByWeight(instance AttackInstance) []*AttackerState {
 	return attackers
 }
 
-func CreateAttackInstance(simulationInstance *engine.SimulationInstance, attackSettings AttackSettings) *AttackInstance {
+func CreateAttackInstance(simulationInstance *engine.SimulationInstance, attackSettings AttackSettings, rng tpm_rng.SessionRNG) *AttackInstance {
 	switch strings.ToUpper(attackSettings.AttackType) {
 	case "SIMPLE", "NAIVE":
-		attackInstance := NewSimpleAttack(attackSettings, simulationInstance)
+		attackInstance := NewSimpleAttack(attackSettings, simulationInstance, rng)
 		return &attackInstance
 	case "GEOMETRIC":
-		attackInstance := NewGeomAttack(attackSettings, simulationInstance)
+		attackInstance := NewGeomAttack(attackSettings, simulationInstance, rng)
 		return &attackInstance
 	case "MAJORITY", "MAJORITY-FLIPPING", "MAJORITY FLIPPING":
-		attackInstance := NewMajorityAttack(attackSettings, simulationInstance)
+		attackInstance := NewMajorityAttack(attackSettings, simulationInstance, rng)
 		return &attackInstance
 	}
 	return nil

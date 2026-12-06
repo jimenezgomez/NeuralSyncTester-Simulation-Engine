@@ -37,6 +37,9 @@ var syncCmd = &cobra.Command{
 				panic(err)
 			}
 			fmt.Println(logMsg)
+			if err := validateSettingsForRNG(batchCollected.Path, batchCollected.SettingsList); err != nil {
+				log.Fatal(err)
+			}
 			for _, mtpmSettings := range batchCollected.SettingsList {
 				simulationPool.Go(func() { RunSyncInstance(mtpmSettings) })
 			}
@@ -76,7 +79,8 @@ func RunSyncInstance(settings engine.MTPMSettings) {
 	defer sessionManager.DeleteMTPM(trackedState.UID)
 
 	for i := 0; i < GlobalSimulationConfig.SyncRepetitions; i++ {
-		result := sync.SimulateTrackedSync(trackedState, GlobalSimulationConfig, GlobalTrackingConfig)
+		source := engine.SessionSource{Generator: globalRNG, Seed: GlobalSimulationConfig.RNG.Seed, Session: int64(i)}
+		result := sync.SimulateTrackedSync(trackedState, source, GlobalSimulationConfig, GlobalTrackingConfig)
 		sessionLog, err := dbmanager.NewLogFromResult(result)
 		if err != nil {
 			panic("Fatal error when creating a new attack session log: " + err.Error())

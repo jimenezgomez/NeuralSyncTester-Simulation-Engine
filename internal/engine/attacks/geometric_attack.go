@@ -5,18 +5,15 @@ import (
 
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/internal/engine"
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_core"
+	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_rng"
 )
 
-func NewGeomAttack(attackSettings AttackSettings, simulationInstance *engine.SimulationInstance) AttackInstance {
+func NewGeomAttack(attackSettings AttackSettings, simulationInstance *engine.SimulationInstance, rng tpm_rng.SessionRNG) AttackInstance {
 	attackerCount := attackSettings.AttackerLimit
-	attackers := make([]*AttackerState, attackerCount)
-	for i := 0; i < attackerCount; i++ {
-		attackers[i] = &AttackerState{
-			MTPMState:     engine.NewMTPMState(attackSettings.MTPMSettings),
-			attackerScore: 0, weightOverlap: 0}
-	}
+	attackers := newAttackers(attackSettings.MTPMSettings, rng, attackerCount)
 	attackInstance := AttackInstance{
 		SimulationInstance: simulationInstance,
+		rng:                rng,
 		attackerCount:      attackerCount,
 		attackerExec:       ExecGeomAttack,
 		attackerCheck:      CheckGeomAttack,
@@ -28,7 +25,7 @@ func NewGeomAttack(attackSettings AttackSettings, simulationInstance *engine.Sim
 func ExecGeomAttack(settings *AttackSettings, sessionState *AttackInstance, output_A, output_B int, input_stimulus [][]int) {
 	for _, v := range sessionState.attackerStates {
 		v.Stimulate(settings.MTPMSettings, input_stimulus)
-		learnGeomAttack(settings, v, output_A, output_B)
+		learnGeomAttack(settings, sessionState.rng, v, output_A, output_B)
 	}
 }
 
@@ -47,10 +44,10 @@ func CheckGeomAttack(settings *AttackSettings, sessionState *AttackInstance) int
 	return state
 }
 
-func learnGeomAttack(settings *AttackSettings, attacker *AttackerState, output_A, output_B int) {
+func learnGeomAttack(settings *AttackSettings, rng tpm_rng.SessionRNG, attacker *AttackerState, output_A, output_B int) {
 
 	if attacker.NetworkOutput != output_A {
-		flipLowestLocalField(settings.MTPMSettings, attacker)
+		flipLowestLocalField(settings.MTPMSettings, attacker, settings.tieBreaker(), rng)
 	}
 	// attacker.Learn(settings.MTPMSettings, output_A) //"... then the attacker updates C by the usual learning rule.
 	attacker.LearnWithOutputs(settings.MTPMSettings, output_A, output_B) //"... then the attacker updates C by the usual learning rule.
@@ -61,23 +58,27 @@ func learnGeomAttack(settings *AttackSettings, attacker *AttackerState, output_A
 // flipLowestLocalField Flips the output of the last-layer neuron with the lowest confidence
 // (smallest |raw local field|). The flip is done in the attacker's OutputBuffer.
 //
-// Ties go to the lowest neuron index, as in cuda-mtpm (swarm_pass.cu, reference.py argmin).
-// Making the tie-break selectable (e.g. uniformly random among ties) is tracked in docs/REQUIREMENTS.md.
-func flipLowestLocalField(settings engine.MTPMSettings, sessionState *AttackerState) {
+// Ties are resolved by tieBreak (default LOWEST_INDEX, as cuda-mtpm's argmin); rng serves strategies
+// that draw at random.
+func flipLowestLocalField(settings engine.MTPMSettings, sessionState *AttackerState, tieBreak TieBreaker, rng tpm_rng.SessionRNG) {
 	lastLayerIndex := settings.H - 1
 	lastLayer := sessionState.Weights[lastLayerIndex]
 
-	flipIndex := 0
+	var candidates []int // neurons with the smallest |h|, ascending
 	minAbsField := math.MaxFloat64
 	for neuronIndex := 0; neuronIndex < settings.K[lastLayerIndex]; neuronIndex++ {
 		absRawLocalField := math.Abs(
 			tpm_core.NeuronLocalFieldRaw(settings.N[lastLayerIndex], lastLayer[neuronIndex],
 				sessionState.MTPMState.InputBuffer[lastLayerIndex][neuronIndex]))
-		if absRawLocalField < minAbsField { // strict: the first minimum wins
-			flipIndex = neuronIndex
+		switch {
+		case absRawLocalField < minAbsField:
+			candidates = append(candidates[:0], neuronIndex)
 			minAbsField = absRawLocalField
+		case absRawLocalField == minAbsField:
+			candidates = append(candidates, neuronIndex)
 		}
 	}
 
+	flipIndex := tieBreak.Pick(candidates, rng)
 	sessionState.OutputBuffer[lastLayerIndex][flipIndex] *= -1
 }

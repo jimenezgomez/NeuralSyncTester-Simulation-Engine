@@ -30,7 +30,7 @@ func TestFlipLowestLocalFieldTiesGoToLowestIndex(t *testing.T) {
 	attacker.Stimulate(settings.MTPMSettings, stimulus)
 	before := append([]int(nil), attacker.OutputBuffer[0]...)
 
-	flipLowestLocalField(settings.MTPMSettings, attacker)
+	flipLowestLocalField(settings.MTPMSettings, attacker, LowestIndexTieBreak{}, nil)
 
 	want := append([]int(nil), before...)
 	want[1] = -want[1]
@@ -74,7 +74,7 @@ func votingAttackers(t *testing.T, weightSets ...[]int) (AttackSettings, []*Atta
 func TestMajorityVoteMostCommonWins(t *testing.T) {
 	// Patterns (+,-,-), (+,-,-), (+,+,+); all have tau = +1 so no geometric flip happens.
 	settings, attackers, stimulus := votingAttackers(t, []int{1, -1, -1}, []int{2, -3, -1}, []int{1, 1, 1})
-	got := getMostCommonCombination(settings, attackers, stimulus, 1)
+	got := getMostCommonCombination(settings, nil, attackers, stimulus, 1)
 	if want := []int{1, -1, -1}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("elected = %v, want %v", got, want)
 	}
@@ -84,7 +84,7 @@ func TestMajorityVoteTieGoesToLargerPattern(t *testing.T) {
 	// (+,-,-) = 1 and (+,+,+) = 7 tie with one vote each: 7 wins, whatever the attacker order.
 	for _, order := range [][][]int{{{1, -1, -1}, {1, 1, 1}}, {{1, 1, 1}, {1, -1, -1}}} {
 		settings, attackers, stimulus := votingAttackers(t, order...)
-		got := getMostCommonCombination(settings, attackers, stimulus, 1)
+		got := getMostCommonCombination(settings, nil, attackers, stimulus, 1)
 		if want := []int{1, 1, 1}; !reflect.DeepEqual(got, want) {
 			t.Fatalf("order %v: elected = %v, want %v", order, got, want)
 		}
@@ -94,7 +94,7 @@ func TestMajorityVoteTieGoesToLargerPattern(t *testing.T) {
 func TestMajorityVoteAppliesGeometricCorrectionFirst(t *testing.T) {
 	// (+,+,-) has tau = -1 != output_A = +1; neuron 2 has the smallest |h| (1) and flips to (+,+,+).
 	settings, attackers, stimulus := votingAttackers(t, []int{3, 2, -1})
-	got := getMostCommonCombination(settings, attackers, stimulus, 1)
+	got := getMostCommonCombination(settings, nil, attackers, stimulus, 1)
 	if want := []int{1, 1, 1}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("elected = %v, want %v", got, want)
 	}

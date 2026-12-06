@@ -31,6 +31,14 @@ CREATE TABLE IF NOT EXISTS attack_sessions (
 -- Per-attacker success rate = successful_attackers / attacker_count. NULL on rows written before the column existed.
 ALTER TABLE attack_sessions ADD COLUMN IF NOT EXISTS successful_attackers INTEGER;
 
+-- Reproducibility (cuda-mtpm parity): generator, seed (NULL if unseeded, e.g. OS_ENTROPY) and session index.
+-- A seeded session is replayed by running the same configuration with the same (rng, rng_seed, session_index).
+ALTER TABLE attack_sessions ADD COLUMN IF NOT EXISTS rng TEXT;
+ALTER TABLE attack_sessions ADD COLUMN IF NOT EXISTS rng_seed NUMERIC(20, 0);
+ALTER TABLE attack_sessions ADD COLUMN IF NOT EXISTS session_index BIGINT;
+-- Tie-break strategy of the geometric correction (LOWEST_INDEX = cuda-mtpm, RANDOM).
+ALTER TABLE attack_sessions ADD COLUMN IF NOT EXISTS tie_break TEXT;
+
 CREATE INDEX IF NOT EXISTS idx_attack_sessions_scnario_attack_h
     ON attack_sessions (scenario, attack_type, h);
 

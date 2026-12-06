@@ -12,7 +12,9 @@ import (
 
 	config_manager "github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/internal/config_manager/load"
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/internal/dbmanager"
+	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/internal/engine/attacks"
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/internal/session_manager"
+	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_rng"
 	"github.com/sourcegraph/conc/pool"
 	"github.com/spf13/cobra"
 	"github.com/xconstruct/go-pushbullet"
@@ -42,6 +44,16 @@ var rootCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("tracking config: %w", err)
 		}
+
+		// Resolve the pluggable components named in simulation.yaml; unknown names fail here.
+		if globalRNG, err = tpm_rng.Get(GlobalSimulationConfig.RNG.Generator); err != nil {
+			return fmt.Errorf("simulation config rng.generator: %w", err)
+		}
+		if globalTieBreak, err = attacks.GetTieBreaker(GlobalSimulationConfig.TieBreak); err != nil {
+			return fmt.Errorf("simulation config tie_break: %w", err)
+		}
+		log.Printf("RNG: %s (seeded: %v, seed: %d), tie-break: %s",
+			globalRNG.Name(), globalRNG.Seeded(), GlobalSimulationConfig.RNG.Seed, globalTieBreak.Name())
 
 		//Load configuration and set-up the simulation
 		maxSimulations := config_manager.GetMaxSimulations()
@@ -113,6 +125,8 @@ var rootCmd = &cobra.Command{
 
 var (
 	GlobalSimulationConfig config_manager.SimulationConfig
+	globalRNG              tpm_rng.Generator  // resolved from GlobalSimulationConfig.RNG
+	globalTieBreak         attacks.TieBreaker // resolved from GlobalSimulationConfig.TieBreak
 	GlobalTrackingConfig   config_manager.TrackingConfig
 	sessionManager         *session_manager.SessionManager
 	simulationPool         *pool.Pool

@@ -2,6 +2,7 @@ package attacks
 
 import (
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/internal/engine"
+	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_rng"
 )
 
 // In order to reduce fluctuations
@@ -9,16 +10,12 @@ import (
 // which has 0.98 fraction of correct values for the weights at
 // the synchronization time between the parties.
 
-func NewSimpleAttack(attackSettings AttackSettings, simulationInstance *engine.SimulationInstance) AttackInstance {
+func NewSimpleAttack(attackSettings AttackSettings, simulationInstance *engine.SimulationInstance, rng tpm_rng.SessionRNG) AttackInstance {
 	attackerCount := attackSettings.AttackerLimit
-	attackers := make([]*AttackerState, attackerCount)
-	for i := 0; i < attackerCount; i++ {
-		attackers[i] = &AttackerState{
-			MTPMState:     engine.NewMTPMState(attackSettings.MTPMSettings),
-			attackerScore: 0, weightOverlap: 0}
-	}
+	attackers := newAttackers(attackSettings.MTPMSettings, rng, attackerCount)
 	attackInstance := AttackInstance{
 		SimulationInstance: simulationInstance,
+		rng:                rng,
 		attackerCount:      attackerCount,
 		attackerExec:       ExecSimpleAttack,
 		attackerCheck:      CheckSimpleAttack,

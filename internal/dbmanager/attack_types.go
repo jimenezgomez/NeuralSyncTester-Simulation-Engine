@@ -35,6 +35,10 @@ type AttackSessionLog struct {
 	SuccessfulAttackers int
 	FinalState          interface{}
 	SessionStatus       string
+	RNG                 string
+	RNGSeed             interface{} // decimal string, or nil when unseeded
+	SessionIndex        int64
+	TieBreak            string
 }
 
 func NewAttackSessionLog(result attacks.AttackResult) (AttackSessionLog, error) {
@@ -81,7 +85,18 @@ func NewAttackSessionLog(result attacks.AttackResult) (AttackSessionLog, error) 
 		BestAttackerScore:   result.BestAttackerScore,
 		SuccessfulAttackers: result.SuccessfulAttackers,
 		SessionStatus:       result.SessionStatus,
+		RNG:                 result.RNG.Generator,
+		RNGSeed:             seedValue(result.RNG.Seed),
+		SessionIndex:        result.RNG.Session,
+		TieBreak:            tieBreakName(attSettings),
 	}, nil
+}
+
+func tieBreakName(s attacks.AttackSettings) string {
+	if s.TieBreak == nil {
+		return ""
+	}
+	return s.TieBreak.Name()
 }
 
 func sumArray(nums []int) int {

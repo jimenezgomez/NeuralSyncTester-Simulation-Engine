@@ -38,6 +38,9 @@ var attackCmd = &cobra.Command{
 				panic(err)
 			}
 			fmt.Println(logMsg)
+			if err := validateSettingsForRNG(batchCollected.Path, batchCollected.SettingsList); err != nil {
+				log.Fatal(err)
+			}
 			for _, mtpmSettings := range batchCollected.SettingsList {
 				simulationPool.Go(func() { RunInstance(mtpmSettings) })
 			}
@@ -71,6 +74,16 @@ var attackCmd = &cobra.Command{
 	},
 }
 
+// validateSettingsForRNG checks that the configured generator supports every configuration's input range.
+func validateSettingsForRNG(path string, settingsList []engine.MTPMSettings) error {
+	for _, s := range settingsList {
+		if err := globalRNG.ValidateInputRange(s.M); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+	}
+	return nil
+}
+
 func RunInstance(settings engine.MTPMSettings) {
 	trackedState := engine.NewTrackedSession(settings, GlobalSimulationConfig.SyncRepetitions, defaultTrackingBufferSize) //Move outside and maybe new type for attacks?
 	sessionManager.AddMTPM(trackedState.UID, trackedState)
@@ -78,7 +91,9 @@ func RunInstance(settings engine.MTPMSettings) {
 
 	for _, attack_type := range GlobalSimulationConfig.AttackModes {
 		for i := 0; i < GlobalSimulationConfig.SyncRepetitions; i++ {
-			result := attacks.RunTrackedAttack(trackedState, attack_type, GlobalSimulationConfig, GlobalTrackingConfig)
+			// Repetition i is session i: every attack type faces the same A/B sessions (paired comparison).
+			source := engine.SessionSource{Generator: globalRNG, Seed: GlobalSimulationConfig.RNG.Seed, Session: int64(i)}
+			result := attacks.RunTrackedAttack(trackedState, attack_type, globalTieBreak, source, GlobalSimulationConfig, GlobalTrackingConfig)
 			sessionLog, err := dbmanager.NewAttackSessionLog(result)
 			if err != nil {
 				panic("Fatal error when creating a new attack session log: " + err.Error())

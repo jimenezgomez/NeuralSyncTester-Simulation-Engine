@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_core"
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_learnRules"
+	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_rng"
 	"github.com/jimenezgomez/NeuralSyncTester-Simulation-Engine/pkg/tpm/tpm_stimHandlers"
 )
 
@@ -79,13 +79,17 @@ type MTPMState struct {
 	NetworkOutput int
 }
 
+// NewMTPMState creates a state with initial weights from the OS entropy source (not reproducible).
 func NewMTPMState(settings MTPMSettings) MTPMState {
-	newWeights := make([][][]int, settings.H)
-	for layer := 0; layer < settings.H; layer++ {
-		newWeights[layer] = tpm_core.CreateRandomLayerWeightsArray(settings.K[layer], settings.N[layer], settings.L)
-	}
+	osRNG, _ := tpm_rng.Get(tpm_rng.Default)
+	return NewMTPMStateFrom(settings, osRNG.Session(0, 0), tpm_rng.MachineA)
+}
+
+// NewMTPMStateFrom creates a state whose initial weights come from rng for machine id `machine`
+// (tpm_rng.MachineA, MachineB, or FirstAttackerMachine + p), as cuda-mtpm numbers its machines.
+func NewMTPMStateFrom(settings MTPMSettings, rng tpm_rng.SessionRNG, machine int) MTPMState {
 	return MTPMState{
-		Weights:       newWeights,
+		Weights:       rng.InitialWeights(machine, settings.K, settings.N, settings.L),
 		InputBuffer:   make([][][]int, settings.H),
 		OutputBuffer:  make([][]int, settings.H),
 		NetworkOutput: 0,
@@ -212,8 +216,40 @@ func (s *SimulationInstance) PrettyPrint() string {
 	return out
 }
 
+// SessionSource identifies the randomness of one session: generator, seed and session index.
+// Two runs with the same source (and settings) are identical when the generator is seeded.
+type SessionSource struct {
+	Generator tpm_rng.Generator
+	Seed      uint64
+	Session   int64
+}
+
+// RNG returns a fresh SessionRNG for this session.
+func (s SessionSource) RNG() tpm_rng.SessionRNG { return s.Generator.Session(s.Seed, s.Session) }
+
+// Info describes this source for storage.
+func (s SessionSource) Info() RNGInfo { return NewRNGInfo(s.Generator, s.Seed, s.Session) }
+
+// RNGInfo records where a session's randomness came from, so a seeded session can be replayed
+// (here or in cuda-mtpm: same generator, seed and session index).
+type RNGInfo struct {
+	Generator string  // tpm_rng generator name
+	Seed      *uint64 // nil for unseeded generators (OS_ENTROPY)
+	Session   int64   // session index within the run (cuda-mtpm's global session)
+}
+
+// NewRNGInfo describes session `session` of generator g under seed.
+func NewRNGInfo(g tpm_rng.Generator, seed uint64, session int64) RNGInfo {
+	info := RNGInfo{Generator: g.Name(), Session: session}
+	if g.Seeded() {
+		info.Seed = &seed
+	}
+	return info
+}
+
 type SimulationResult struct {
 	Settings      MTPMSettings
+	RNG           RNGInfo
 	InitialState  SimulationState
 	FinalState    SimulationState
 	Iterations    SimulationProgress
