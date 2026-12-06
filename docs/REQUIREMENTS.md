@@ -4,7 +4,7 @@ Lista de trabajo para mantener este motor en paridad de resultados con `~/Docume
 (spec legible: `mtpm/reference.py`; kernels: `mtpm/csrc/`). Cada requisito indica su estado.
 Las definiciones de ataques y reglas se cambian solo con aprobación del dueño del proyecto.
 
-**Dirección del proyecto.** El software pasará de simulación por lotes a visualización y análisis de sesiones
+**Dirección del proyecto.** R12 se hará en otra rama que se unirá a esta. El software pasará de simulación por lotes a visualización y análisis de sesiones
 en una interfaz web: reproducir en detalle una sesión de cuda-mtpm, replicarla y compararla con otra red u
 otro RNG (p. ej. entropía del SO). Ese alcance completo va en otra rama; aquí se preparan las bases
 (reproducibilidad, paridad verificada, componentes intercambiables).
@@ -50,8 +50,8 @@ ya existe, salvo registrarlo. Ver R11.
 ## R3. Reproducibilidad con semilla — hecho
 
 - [x] Paquete `pkg/tpm/tpm_rng` con generadores elegidos por nombre (`rng.generator`, `rng.seed` en
-  `simulation.yaml`): `OS_ENTROPY` (por defecto, comportamiento histórico), `PHILOX` y `SPLITMIX`, ambos
-  bit a bit iguales a cuda-mtpm. Nuevos generadores: implementar `Generator` y llamar a `tpm_rng.Register`.
+  `simulation.yaml`): `PHILOX` (por defecto, como cuda-mtpm), `SPLITMIX`, ambos bit a bit iguales a
+  cuda-mtpm, y `OS_ENTROPY` (crypto/rand, no reproducible). Nuevos generadores: implementar `Generator` y llamar a `tpm_rng.Register`.
 - [x] La repetición r de una configuración es la sesión r: todos los tipos de ataque ven las mismas sesiones
   A/B (comparación pareada), como en cuda-mtpm.
 - [x] Se guarda por sesión `rng`, `rng_seed` (NULL si no hay semilla) y `session_index` en ambas tablas.
@@ -106,16 +106,22 @@ ya existe, salvo registrarlo. Ver R11.
 - `config/simulation.yaml`: `batch_path` apunta a `config/experimento_slim/attacks`, que no existe.
 - `internal/dbmanager/schemas/` es una copia divergente de `db/schemas/` (la que se aplica); unificar o borrar.
 
-## R11. Registro uniforme de componentes — pendiente
+## R11. Registro uniforme de componentes — hecho (lo esencial); quedan extensiones
 
-- RNG y desempate ya usan un registro por nombre (`tpm_rng.Register`, `attacks.RegisterTieBreaker`).
-- Reglas de aprendizaje, escenarios de cableado y tipos de ataque se eligen hoy con `switch` en
-  `NewMTPMSettings` y `CreateAttackInstance`: pasarlos al mismo patrón de registro, para que añadir uno
-  sea crear un archivo y registrarlo, sin tocar código existente.
-- Ampliar las interfaces donde haga falta sin romper las implementaciones actuales (p. ej. una regla que vea
-  toda la red, no solo su capa, para R5).
-- Cada componente debe poder declarar con qué motores es compatible (p. ej. "existe en cuda-mtpm"), para
-  avisar cuando una configuración no se puede comparar.
+- [x] Registro genérico `pkg/registry`, usado por todos los componentes intercambiables:
+  reglas de aprendizaje (`tpm_learnRules.Register`), escenarios de cableado (`tpm_stimHandlers.Register`),
+  tipos de ataque (`attacks.RegisterAttack`), RNG (`tpm_rng.Register`) y desempate
+  (`attacks.RegisterTieBreaker`). Añadir uno es crear un archivo con su implementación y registrarlo en su
+  `init`; no se toca código existente.
+- [x] Los nombres que aceptaban los `switch` siguen funcionando (tests de compatibilidad). Se guarda siempre
+  el nombre canónico: `HEBBIAN`, `ANTI-HEBBIAN`, `RANDOM-WALK`; `NO_OVERLAP`, `PARTIAL_OVERLAP`,
+  `FULL_OVERLAP`; `SIMPLE`, `GEOMETRIC`, `MAJORITY`. Los lotes actuales ya usaban esos nombres.
+- [x] `attack_modes`, `rng.generator` y `tie_break` desconocidos fallan al arrancar, listando los disponibles.
+- [ ] Ampliar interfaces sin romper las actuales, p. ej. una regla que vea toda la red y no solo su capa (R5).
+- [ ] Que cada componente declare con qué motores es compatible (p. ej. "existe en cuda-mtpm"), para avisar
+  cuando una configuración no se puede comparar.
+- [ ] El cargador de lotes antiguo (`LoadBatchSettingsFromFile`, `batchConfigTypes.go`) aún tiene un
+  `switch` por escenario, pero solo se usa desde código comentado: decidir si se borra.
 
 ## R12. Bases para la interfaz web — pendiente (alcance de otra rama)
 
