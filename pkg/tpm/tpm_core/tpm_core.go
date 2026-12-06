@@ -98,7 +98,10 @@ func CreateRandomLayerWeightsArray(k int, n int, l int) [][]int {
 	for i := 0; i < k; i++ {
 		w[i] = make([]int, n)
 		for j := 0; j < n; j++ {
-			w[i][j] = (CryptoRandIntn(2)*2 - 1) * (CryptoRandIntn(l + 1)) // l + 1 because the function goes from [0,l[
+			// Uniform over {-l, ..., l}: each of the 2l+1 values has probability 1/(2l+1),
+			// as in cuda-mtpm (weight_from_u32). A random sign times a magnitude in [0,l]
+			// would draw 0 twice as often as any other value.
+			w[i][j] = CryptoRandIntn(2*l+1) - l
 		}
 	}
 	return w

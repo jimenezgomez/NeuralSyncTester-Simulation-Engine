@@ -238,6 +238,24 @@ func TestCreateRandomLayerWeightsArray(t *testing.T) {
 		}
 	})
 
+	t.Run("uniform over [-l,l] (zero not oversampled)", func(t *testing.T) {
+		l, k, n := 3, 200, 350 // 70000 draws, 10000 expected per value
+		w := tpm_core.CreateRandomLayerWeightsArray(k, n, l)
+		counts := make(map[int]int)
+		for _, row := range w {
+			for _, v := range row {
+				counts[v]++
+			}
+		}
+		expected := float64(k*n) / float64(2*l+1)
+		for v := -l; v <= l; v++ {
+			// ~10 standard deviations of slack: fails only on a real bias (old code gave 0 x1.75)
+			if diff := float64(counts[v]) - expected; diff > 1000 || diff < -1000 {
+				t.Errorf("count[%d] = %d, want about %.0f", v, counts[v], expected)
+			}
+		}
+	})
+
 	t.Run("l=0 forces every value to 0", func(t *testing.T) {
 		w := tpm_core.CreateRandomLayerWeightsArray(5, 5, 0)
 		for i, row := range w {
