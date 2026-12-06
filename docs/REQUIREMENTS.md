@@ -71,8 +71,9 @@ ya existe, salvo registrarlo. Ver R11.
 - `prop`, `gate`, `chain`, `wchain`, `bp/full`, `bp/gated`: solo en `cuda-mtpm/scripts/explore_learning_rules.py`.
 - Si alguna pasa al núcleo de cuda-mtpm, añadirla aquí como regla seleccionable (no reemplazar las clásicas),
   con la misma reducción exacta a la regla clásica para H = 1, y extender `gen_golden.py` con ella.
-- Las reglas `bp`/`prop` necesitan los pesos y σ de las capas siguientes: la interfaz actual
-  `TPMLearnLayer` recibe una sola capa. Ver R11.
+- Las reglas `bp`/`prop` necesitan los pesos y σ de las capas siguientes: se implementan con
+  `NetworkLearnRule` y se registran con `RegisterNetwork` (R11), usando `Network.InputIndex` para recorrer
+  los enlaces hacia abajo.
 
 ## R6. Entradas con M > 1 — parcialmente hecho
 
@@ -106,22 +107,27 @@ ya existe, salvo registrarlo. Ver R11.
 - `config/simulation.yaml`: `batch_path` apunta a `config/experimento_slim/attacks`, que no existe.
 - `internal/dbmanager/schemas/` es una copia divergente de `db/schemas/` (la que se aplica); unificar o borrar.
 
-## R11. Registro uniforme de componentes — hecho (lo esencial); quedan extensiones
+## R11. Registro uniforme de componentes — hecho
 
 - [x] Registro genérico `pkg/registry`, usado por todos los componentes intercambiables:
-  reglas de aprendizaje (`tpm_learnRules.Register`), escenarios de cableado (`tpm_stimHandlers.Register`),
-  tipos de ataque (`attacks.RegisterAttack`), RNG (`tpm_rng.Register`) y desempate
-  (`attacks.RegisterTieBreaker`). Añadir uno es crear un archivo con su implementación y registrarlo en su
-  `init`; no se toca código existente.
+  reglas de aprendizaje (`tpm_learnRules.Register` / `RegisterNetwork`), escenarios de cableado
+  (`tpm_stimHandlers.Register`), tipos de ataque (`attacks.RegisterAttack`), RNG (`tpm_rng.Register`) y
+  desempate (`attacks.RegisterTieBreaker`). Añadir uno es crear un archivo con su implementación y
+  registrarlo en su `init`; no se toca código existente.
 - [x] Los nombres que aceptaban los `switch` siguen funcionando (tests de compatibilidad). Se guarda siempre
   el nombre canónico: `HEBBIAN`, `ANTI-HEBBIAN`, `RANDOM-WALK`; `NO_OVERLAP`, `PARTIAL_OVERLAP`,
   `FULL_OVERLAP`; `SIMPLE`, `GEOMETRIC`, `MAJORITY`. Los lotes actuales ya usaban esos nombres.
 - [x] `attack_modes`, `rng.generator` y `tie_break` desconocidos fallan al arrancar, listando los disponibles.
-- [ ] Ampliar interfaces sin romper las actuales, p. ej. una regla que vea toda la red y no solo su capa (R5).
-- [ ] Que cada componente declare con qué motores es compatible (p. ej. "existe en cuda-mtpm"), para avisar
-  cuando una configuración no se puede comparar.
-- [ ] El cargador de lotes antiguo (`LoadBatchSettingsFromFile`, `batchConfigTypes.go`) aún tiene un
-  `switch` por escenario, pero solo se usa desde código comentado: decidir si se borra.
+- [x] Reglas que ven toda la red: interfaz `tpm_learnRules.NetworkLearnRule`, que recibe `Network` (pesos,
+  entradas y σ de todas las capas, más `InputIndex`, el cableado como mapa de índices). Las reglas por capa
+  existentes no cambian: `PerLayer` las adapta. Los escenarios exponen `InputIndex` mediante la interfaz
+  opcional `tpm_stimHandlers.InputIndexer` (comprobado contra el cableado real).
+- [x] Compatibilidad entre motores: cada componente declara en su registro `Meta.Engines`
+  (`registry.CudaMtpm` si coincide bit a bit con cuda-mtpm) y una descripción. Al arrancar se avisa si un
+  lote usa algo sin equivalente (p. ej. `tie_break: RANDOM`). Un test exige que todo lo declarado compatible
+  esté cubierto por los datos de referencia de `gen_golden.py`.
+- [ ] Código muerto: el cargador de lotes antiguo (`LoadBatchSettingsFromFile`, `batchConfigTypes.go`) tiene
+  un `switch` por escenario y solo se usa desde código comentado. Se revisará con el trabajo de la web (R12).
 
 ## R12. Bases para la interfaz web — pendiente (alcance de otra rama)
 
