@@ -153,4 +153,5 @@ func init() {
 	rootCmd.AddCommand(syncCmd)
 	rootCmd.AddCommand(serverCmd)
 	rootCmd.AddCommand(sizeSolverCmd)
+	rootCmd.AddCommand(replayServerCmd)
 }
