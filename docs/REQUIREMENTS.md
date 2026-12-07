@@ -1,6 +1,6 @@
 # Requisitos
 
-Lista de trabajo para mantener este motor en paridad de resultados con `~/Documents/TPM/cuda-mtpm`
+Lista de trabajo para mantener este motor en paridad de resultados con `cuda-mtpm` (submódulo hermano: `../cuda-mtpm` en NeuralSyncTester)
 (spec legible: `mtpm/reference.py`; kernels: `mtpm/csrc/`). Cada requisito indica su estado.
 Las definiciones de ataques y reglas se cambian solo con aprobación del dueño del proyecto.
 

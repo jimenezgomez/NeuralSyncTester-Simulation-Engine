@@ -4,7 +4,7 @@ The reference reproduces the CUDA kernels bit for bit, so matching it means matc
 
 Usage (from this repo's root, with cuda-mtpm's conda env):
 
-    ~/.conda/envs/mtpm/bin/python -I tools/cuda_parity/gen_golden.py --cuda-mtpm ~/Documents/TPM/cuda-mtpm
+    ~/.conda/envs/mtpm/bin/python -I tools/cuda_parity/gen_golden.py --cuda-mtpm ../cuda-mtpm
 
 Writes:
     pkg/tpm/tpm_rng/testdata/cuda_mtpm_rng.json         initial weights and inputs per generator

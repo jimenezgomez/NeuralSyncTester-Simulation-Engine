@@ -20,7 +20,7 @@ import (
 
 // Engines other than this one that a component can declare parity with.
 const (
-	// EngineCudaMtpm is ~/Documents/TPM/cuda-mtpm (CUDA kernels and mtpm/reference.py).
+	// EngineCudaMtpm is cuda-mtpm, the sibling submodule ../cuda-mtpm of NeuralSyncTester (CUDA kernels and mtpm/reference.py).
 	EngineCudaMtpm = "cuda-mtpm"
 )
 
