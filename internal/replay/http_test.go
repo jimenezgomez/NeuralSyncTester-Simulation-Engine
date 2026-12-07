@@ -161,6 +161,17 @@ func TestHTTPReplayLifecycle(t *testing.T) {
 		sum.From != 10 || len(sum.Matches) != end.Steps-9 || sum.TotalWeights != 4*8+2*3 {
 		t.Fatalf("summary %d from %d rows %d total %d", code, sum.From, len(sum.Matches), sum.TotalWeights)
 	}
+	// Raw JSON: every per-step column is an array of numbers (a plain []uint8 would come out as base64).
+	var raw map[string]json.RawMessage
+	if code := call(t, srv, "GET", "/replays/"+st.ID+"/summary?from=0", nil, &raw); code != 200 {
+		t.Fatalf("summary: %d", code)
+	}
+	for _, k := range []string{"matches", "overlap", "tauA", "tauB", "learned"} {
+		var nums []float64
+		if err := json.Unmarshal(raw[k], &nums); err != nil || len(nums) != end.Steps+1 {
+			t.Errorf("summary %s is not an array of %d numbers: %.40s (%v)", k, end.Steps+1, raw[k], err)
+		}
+	}
 	var frames []Frame
 	if code := call(t, srv, "GET", "/replays/"+st.ID+"/frames?from=0&to=3", nil, &frames); code != 200 ||
 		len(frames) != 3 || frames[0].Detail != nil || frames[2].Detail == nil || len(frames[2].Detail.InputsA) != 2 {

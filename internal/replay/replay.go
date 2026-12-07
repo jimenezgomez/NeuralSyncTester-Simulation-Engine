@@ -2,8 +2,10 @@ package replay
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -58,8 +60,41 @@ type Summary struct {
 	Overlap      []float32 `json:"overlap"`
 	TauA         []int8    `json:"tauA"`
 	TauB         []int8    `json:"tauB"`
-	Learned      []uint8   `json:"learned"`
+	Learned      Flags     `json:"learned"`
 }
+
+// Flags are 0/1 per step. A named type so JSON writes an array of numbers: encoding/json turns a plain []uint8
+// into a base64 string.
+type Flags []uint8
+
+// MarshalJSON writes the flags as [0,1,...].
+func (f Flags) MarshalJSON() ([]byte, error) {
+	out := make([]byte, 0, 2*len(f)+2)
+	out = append(out, '[')
+	for i, v := range f {
+		if i > 0 {
+			out = append(out, ',')
+		}
+		out = strconv.AppendUint(out, uint64(v), 10)
+	}
+	return append(out, ']'), nil
+}
+
+// UnmarshalJSON reads [0,1,...].
+func (f *Flags) UnmarshalJSON(data []byte) error {
+	var v []uint8Number
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*f = make(Flags, len(v))
+	for i, x := range v {
+		(*f)[i] = uint8(x)
+	}
+	return nil
+}
+
+// uint8Number decodes one JSON number into a uint8 (a []uint8 target would expect base64).
+type uint8Number uint8
 
 // Frame is everything needed to draw one step (shape of the viewer's StepFrame).
 type Frame struct {
@@ -312,7 +347,7 @@ func (rp *Replay) Summary(from int) Summary {
 		Overlap:      append([]float32{}, rp.overlap[from:]...),
 		TauA:         append([]int8{}, rp.tauA[from:]...),
 		TauB:         append([]int8{}, rp.tauB[from:]...),
-		Learned:      append([]uint8{}, rp.learned[from:]...),
+		Learned:      append(Flags{}, rp.learned[from:]...),
 	}
 }
 
